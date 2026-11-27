@@ -355,3 +355,31 @@ grant select, insert, update, delete on
   public.calibracao_hist, public.calibracao_relatorio
   to service_role;
 grant select on public.perfis to service_role;
+
+-- ---------------------------------------------------------------------------
+-- Lista de espera (página pública /espera). Só o servidor grava, pela
+-- api/espera.js com a chave de serviço; quem administra lê e marca como
+-- convidado pelo app (Ajustes → Perfil → Lista de espera).
+-- ---------------------------------------------------------------------------
+create table if not exists public.lista_espera (
+  id uuid primary key default gen_random_uuid(),
+  criado_em timestamptz not null default now(),
+  nome text not null check (char_length(nome) between 2 and 80),
+  email text not null unique check (char_length(email) <= 254),
+  ano_prova text,
+  banco text,
+  origem text,
+  utm jsonb,
+  consentimento boolean not null default false,
+  convidado_em timestamptz
+);
+alter table public.lista_espera enable row level security;
+drop policy if exists "admin lê lista" on public.lista_espera;
+create policy "admin lê lista" on public.lista_espera
+  for select to authenticated using (public.eh_admin());
+drop policy if exists "admin marca convidado" on public.lista_espera;
+create policy "admin marca convidado" on public.lista_espera
+  for update to authenticated using (public.eh_admin()) with check (public.eh_admin());
+grant select on public.lista_espera to authenticated;
+grant update (convidado_em) on public.lista_espera to authenticated;
+grant select, insert, update on public.lista_espera to service_role;

@@ -182,6 +182,12 @@
   .pl-conta-linha input[type=email]{flex:1 1 220px}
   .pl-link-mini{background:none;border:0;padding:0;font:inherit;font-size:.8rem;color:var(--accent,#4F46E5);cursor:pointer;text-decoration:underline}
   .pl-convites{margin-top:10px;font-size:.82rem;color:var(--ink-soft,#4a5260);display:flex;flex-direction:column;gap:4px}
+  .pl-espera{margin-top:10px;display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto}
+  .pl-espera-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line,#e4e6ef);border-radius:12px;font-size:.82rem;color:var(--ink-soft,#4a5260)}
+  .pl-espera-item b{color:var(--ink,#141620)}
+  .pl-espera-item .pl-espera-txt{flex:1;min-width:0;overflow-wrap:anywhere}
+  .pl-espera-item .pl-espera-n{flex:none;font-weight:800;color:var(--accent,#4F46E5);min-width:28px}
+  .pl-espera-item.convidado{opacity:.65}
   `;
 
   function el(html) {
@@ -315,6 +321,14 @@
           </div>
           <div class="helper-text" id="pl-convite-msg" style="margin-top:6px;"></div>
           <div class="pl-convites" id="pl-convites"></div>
+          <h3 style="margin-top:22px;">Lista de espera <span id="pl-espera-total" style="color:var(--ink-faint,#858a9e);font-weight:700;"></span></h3>
+          <p class="helper-text">Quem se inscreveu na página <a href="/espera" target="_blank" rel="noopener">/espera</a>, na ordem de chegada. <strong>Convidar</strong> manda o e-mail de convite e marca a pessoa como convidada.</p>
+          <div class="pl-conta-linha">
+            <button type="button" class="btn btn-ghost btn-small" id="pl-espera-csv">Baixar CSV</button>
+            <label class="helper-text" style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="pl-espera-pendentes" checked> só quem falta convidar</label>
+          </div>
+          <div class="helper-text" id="pl-espera-msg" style="margin-top:6px;"></div>
+          <div class="pl-espera" id="pl-espera"></div>
         </div>
       </div>`);
     ajustes.insertBefore(card, ajustes.firstElementChild ? ajustes.firstElementChild.nextSibling : null);
@@ -330,6 +344,9 @@
       document.getElementById('pl-admin').style.display = '';
       document.getElementById('pl-convidar').addEventListener('click', convidar);
       listarConvites();
+      document.getElementById('pl-espera-csv').addEventListener('click', baixarEsperaCsv);
+      document.getElementById('pl-espera-pendentes').addEventListener('change', listarEspera);
+      listarEspera();
     }
   }
 
@@ -399,6 +416,64 @@
         saida.textContent = r.enviado ? `Convite reenviado para ${email}.` : (r.motivo || 'Convite registrado.');
       } catch (e) { saida.textContent = 'Falhou: ' + e.message; }
     }));
+  }
+
+  // Lista de espera (página /espera) — só quem administra lê (RLS)
+  let esperaCache = [];
+  async function listarEspera() {
+    const box = document.getElementById('pl-espera');
+    const total = document.getElementById('pl-espera-total');
+    if (!box) return;
+    const { data, error } = await sb.from('lista_espera')
+      .select('id, criado_em, nome, email, ano_prova, banco, origem, convidado_em')
+      .order('criado_em', { ascending: true });
+    if (error) {
+      box.innerHTML = `<span class="helper-text">${/does not exist|relation|schema cache/i.test(error.message)
+        ? 'A tabela da lista de espera ainda não existe: rode o SQL da lista de espera no Supabase.' : escapar(error.message)}</span>`;
+      return;
+    }
+    esperaCache = data || [];
+    const faltam = esperaCache.filter(p => !p.convidado_em).length;
+    total.textContent = `· ${esperaCache.length} inscritos, ${faltam} para convidar`;
+    const soPendentes = document.getElementById('pl-espera-pendentes').checked;
+    const dataBr = iso => iso ? new Date(iso).toLocaleDateString('pt-BR') : '';
+    const linhas = esperaCache.map((p, i) => ({ p, n: i + 1 })).filter(x => !soPendentes || !x.p.convidado_em);
+    box.innerHTML = linhas.map(({ p, n }) => `
+      <div class="pl-espera-item${p.convidado_em ? ' convidado' : ''}">
+        <span class="pl-espera-n">#${n}</span>
+        <span class="pl-espera-txt"><b>${escapar(p.nome)}</b> · ${escapar(p.email)}<br>
+          ${[p.ano_prova ? 'prova ' + (p.ano_prova === 'nao-sei' ? 'sem data' : p.ano_prova) : '', p.banco || '', p.origem ? 'via ' + p.origem : '', 'entrou ' + dataBr(p.criado_em)].filter(Boolean).map(escapar).join(' · ')}</span>
+        ${p.convidado_em ? `<span>convidado ${dataBr(p.convidado_em)}</span>` : `<button type="button" class="btn btn-primary btn-small" data-espera-id="${escapar(p.id)}">Convidar</button>`}
+      </div>`).join('') || `<span class="helper-text">${soPendentes && esperaCache.length ? 'Todo mundo da lista já foi convidado.' : 'Ninguém se inscreveu ainda.'}</span>`;
+    box.querySelectorAll('[data-espera-id]').forEach(b => b.addEventListener('click', () => convidarDaEspera(b)));
+  }
+
+  async function convidarDaEspera(botao) {
+    const p = esperaCache.find(x => x.id === botao.getAttribute('data-espera-id'));
+    const saida = document.getElementById('pl-espera-msg');
+    if (!p) return;
+    botao.disabled = true; botao.textContent = 'Enviando…';
+    try {
+      const r = await enviarConvite(p.email);
+      const up = await sb.from('lista_espera').update({ convidado_em: new Date().toISOString() }).eq('id', p.id);
+      if (up.error) throw up.error;
+      saida.textContent = r.enviado ? `Convite enviado para ${p.email}.` : (r.motivo || 'Convite registrado.');
+    } catch (e) {
+      saida.textContent = 'Não foi possível convidar: ' + e.message;
+      botao.disabled = false; botao.textContent = 'Convidar';
+    }
+    listarEspera();
+    listarConvites();
+  }
+
+  function baixarEsperaCsv() {
+    const cab = ['posicao', 'nome', 'email', 'ano_prova', 'banco', 'origem', 'inscrito_em', 'convidado_em'];
+    const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+    const linhas = esperaCache.map((p, i) => [i + 1, p.nome, p.email, p.ano_prova, p.banco, p.origem, p.criado_em, p.convidado_em].map(q).join(','));
+    const blob = new Blob(['\ufeff' + [cab.join(','), ...linhas].join('\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'sina-lista-de-espera.csv';
+    document.body.appendChild(a); a.click(); a.remove();
   }
 
   function escapar(s) {

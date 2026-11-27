@@ -20,6 +20,9 @@
       "maxDuration": 60,
       "memory": 1024,
       "includeFiles": "{gas/**,lib/**}"
+    },
+    "api/espera.js": {
+      "maxDuration": 10
     }
   },
   "crons": [
@@ -27,5 +30,6 @@
       "path": "/api/calibrar-semanal",
       "schedule": "0 9 * * *"
     }
-  ]
+  ],
+  "cleanUrls": true
 }

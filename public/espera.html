@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sina · Lista de espera · Revisão espaçada para residência médica</title>
+<meta name="description" content="A Sina calcula quando cada tema precisa voltar a partir do seu acerto. Revisão espaçada individual para quem estuda para residência médica. Entre na lista de espera.">
+<meta name="theme-color" content="#4F46E5">
+<link rel="icon" href="/marca/sina-icone-app.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Sina · Revisões no dia certo, pelo seu acerto">
+<meta property="og:description" content="Revisão espaçada individual para quem estuda para residência médica. Entre na lista de espera.">
+<meta property="og:image" content="https://residencia-app-ypkd.vercel.app/marca/sina-og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:url" content="https://residencia-app-ypkd.vercel.app/espera">
+<meta property="og:locale" content="pt_BR">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F3F4F9; --surface:#FFFFFF; --surface-alt:#F7F8FC;
+  --ink:#141620; --ink-soft:#4A4F63; --ink-faint:#858A9E; --line:#E4E6EF; --line-strong:#D2D5E2;
+  --accent:#4F46E5; --accent-strong:#3730A3; --accent-soft:#ECEBFF; --accent-2:#8B5CF6;
+  --accent-gradient:linear-gradient(135deg,#4F46E5 0%,#8B5CF6 100%);
+  --danger:#C62828; --danger-soft:#FDE8E8; --success:#157A2E; --success-soft:#E4F5E8;
+  --shadow-sm:0 2px 10px rgba(20,22,32,.06); --shadow-md:0 12px 32px rgba(20,22,32,.08); --shadow-lg:0 24px 60px rgba(20,22,32,.14); --shadow-accent:0 10px 28px rgba(79,70,229,.28);
+  --r-md:14px; --r-lg:20px; --r-xl:28px;
+  --font:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{font-family:var(--font);color:var(--ink);background:var(--paper);line-height:1.55;-webkit-font-smoothing:antialiased;
+  background-image:radial-gradient(900px 600px at 0% -10%,rgba(139,92,246,.16),transparent 60%),radial-gradient(800px 500px at 100% 0%,rgba(79,70,229,.12),transparent 60%);background-repeat:no-repeat}
+a{color:var(--accent)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+header.topo{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
+header.topo img{height:34px}
+.topo a.entrar{font-weight:700;font-size:.9rem;color:var(--ink-soft);text-decoration:none}
+/* hero */
+.hero{display:grid;gap:28px;padding:18px 0 40px;align-items:start}
+@media(min-width:960px){.hero{grid-template-columns:1.08fr .92fr;gap:56px;padding:40px 0 64px}}
+.selo{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-weight:700;font-size:.78rem;color:var(--accent);box-shadow:var(--shadow-sm)}
+.selo i{width:8px;height:8px;border-radius:50%;background:#22C55E;box-shadow:0 0 0 4px rgba(34,197,94,.18)}
+h1{font-size:clamp(2.05rem,6.2vw,3.5rem);line-height:1.06;letter-spacing:-.03em;font-weight:800;margin:16px 0 14px}
+h1 em{font-style:normal;background:var(--accent-gradient);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{font-size:clamp(1.02rem,2.6vw,1.18rem);color:var(--ink-soft);max-width:560px}
+.sub b{color:var(--ink)}
+.pontos{list-style:none;margin:22px 0 0;display:grid;gap:10px}
+.pontos li{display:flex;gap:10px;align-items:flex-start;font-weight:600;color:var(--ink-soft);font-size:.98rem}
+.pontos li span{flex:none;display:inline-grid;place-items:center;width:24px;height:24px;border-radius:8px;background:var(--accent-soft);color:var(--accent);font-size:.8rem;font-weight:800;margin-top:1px}
+/* formulário */
+.cartao{background:var(--surface);border-radius:var(--r-xl);box-shadow:var(--shadow-lg);border:1px solid rgba(79,70,229,.08);padding:26px 22px}
+@media(min-width:960px){.cartao{padding:32px 30px;position:sticky;top:20px}}
+.cartao h2{font-size:1.35rem;letter-spacing:-.02em;font-weight:800}
+.cartao .leg{color:var(--ink-faint);font-size:.88rem;margin:4px 0 18px}
+label.c{display:block;font-weight:700;font-size:.84rem;color:var(--ink-soft);margin:14px 0 6px}
+label.c small{font-weight:600;color:var(--ink-faint)}
+input.t,select.t{width:100%;height:50px;border-radius:var(--r-md);border:1.5px solid var(--line-strong);background:var(--surface-alt);padding:0 14px;font:inherit;font-size:1rem;color:var(--ink);transition:border-color .15s,box-shadow .15s,background .15s;-webkit-appearance:none;appearance:none}
+select.t{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%234A4F63' stroke-width='2' fill='none'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:36px}
+input.t:focus,select.t:focus{outline:none;border-color:var(--accent);background:#fff;box-shadow:0 0 0 4px rgba(79,70,229,.14)}
+.dupla{display:grid;gap:0 12px}
+@media(min-width:480px){.dupla{grid-template-columns:1fr 1fr}}
+.aceite{display:flex;gap:10px;align-items:flex-start;margin:18px 0 4px;font-size:.84rem;color:var(--ink-soft);cursor:pointer}
+.aceite input{width:20px;height:20px;margin-top:1px;accent-color:var(--accent);flex:none}
+.oculto-robo{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+button.cta{width:100%;height:56px;margin-top:16px;border:0;border-radius:16px;background:var(--accent-gradient);color:#fff;font:inherit;font-weight:800;font-size:1.05rem;cursor:pointer;box-shadow:var(--shadow-accent);transition:transform .12s,filter .12s}
+button.cta:hover{filter:brightness(1.06)}
+button.cta:active{transform:translateY(1px)}
+button.cta:disabled{opacity:.7;cursor:wait}
+.erro{display:none;margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--danger-soft);color:var(--danger);font-weight:700;font-size:.88rem}
+.miuda{margin-top:12px;font-size:.76rem;color:var(--ink-faint);text-align:center}
+/* sucesso */
+.ok{display:none;text-align:center;padding:6px 0}
+.ok .num{display:inline-grid;place-items:center;min-width:120px;padding:14px 22px;border-radius:22px;background:var(--accent-soft);color:var(--accent-strong);font-weight:800;font-size:2.4rem;letter-spacing:-.02em;margin:14px 0 6px}
+.ok h2{font-size:1.45rem}
+.ok p{color:var(--ink-soft);font-size:.95rem;margin-top:8px}
+.compartilhar{display:grid;gap:10px;margin-top:18px}
+@media(min-width:480px){.compartilhar{grid-template-columns:1fr 1fr}}
+.compartilhar a,.compartilhar button{display:flex;align-items:center;justify-content:center;gap:8px;height:48px;border-radius:14px;font:inherit;font-weight:800;font-size:.92rem;text-decoration:none;cursor:pointer}
+.compartilhar .zap{background:#25D366;color:#fff;border:0}
+.compartilhar .copiar{background:var(--surface);color:var(--ink);border:1.5px solid var(--line-strong)}
+/* seções */
+section.bloco{padding:44px 0}
+.eyebrow{font-weight:800;font-size:.76rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+h3.tit{font-size:clamp(1.55rem,4.4vw,2.3rem);letter-spacing:-.025em;line-height:1.12;font-weight:800;margin:8px 0 10px}
+.lead{color:var(--ink-soft);max-width:640px}
+.video-area{display:grid;gap:28px;align-items:center}
+@media(min-width:860px){.video-area{grid-template-columns:auto 1fr;gap:56px}}
+.celular{width:min(300px,78vw);margin:0 auto;border-radius:38px;padding:10px;background:#141620;box-shadow:var(--shadow-lg)}
+.celular video{display:block;width:100%;aspect-ratio:9/16;border-radius:30px;background:#000}
+.passos{display:grid;gap:14px;margin-top:26px}
+@media(min-width:860px){.passos{grid-template-columns:repeat(3,1fr)}}
+.passo{background:var(--surface);border-radius:var(--r-lg);padding:22px;border:1px solid var(--line);box-shadow:var(--shadow-sm)}
+.passo .n{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:12px;background:var(--accent-gradient);color:#fff;font-weight:800}
+.passo h4{font-size:1.08rem;margin:12px 0 6px;letter-spacing:-.01em}
+.passo p{color:var(--ink-soft);font-size:.93rem}
+.grade{display:grid;gap:14px;margin-top:26px}
+@media(min-width:700px){.grade{grid-template-columns:repeat(2,1fr)}}
+@media(min-width:1000px){.grade{grid-template-columns:repeat(3,1fr)}}
+.item{background:var(--surface);border-radius:var(--r-lg);padding:20px 20px 18px;border:1px solid var(--line)}
+.item .ic{font-size:1.6rem}
+.item h4{font-size:1.02rem;margin:8px 0 4px}
+.item p{color:var(--ink-soft);font-size:.9rem}
+.item cite{display:block;margin-top:10px;font-style:normal;font-weight:700;font-size:.78rem;color:var(--accent)}
+.comparar{display:grid;gap:14px;margin-top:26px}
+@media(min-width:760px){.comparar{grid-template-columns:1fr 1fr}}
+.comparar div{border-radius:var(--r-lg);padding:22px}
+.comparar .eles{background:var(--surface-alt);border:1px dashed var(--line-strong);color:var(--ink-soft)}
+.comparar .nos{background:var(--surface);border:2px solid rgba(79,70,229,.35);box-shadow:var(--shadow-md)}
+.comparar h4{font-size:1.02rem;margin-bottom:8px}
+.comparar ul{list-style:none;display:grid;gap:8px;font-size:.93rem}
+.faq details{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-top:10px}
+.faq summary{cursor:pointer;font-weight:800;list-style:none;display:flex;justify-content:space-between;gap:12px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:'+';color:var(--accent);font-size:1.3rem;line-height:1}
+.faq details[open] summary::after{content:'–'}
+.faq p{color:var(--ink-soft);margin-top:8px;font-size:.94rem}
+.final{margin:20px 0 56px;border-radius:var(--r-xl);padding:34px 24px;background:var(--accent-gradient);color:#fff;text-align:center;box-shadow:var(--shadow-accent)}
+.final h3{font-size:clamp(1.5rem,4.4vw,2.1rem);letter-spacing:-.02em;line-height:1.15}
+.final p{opacity:.92;margin:8px auto 18px;max-width:520px}
+.final a{display:inline-flex;align-items:center;justify-content:center;height:54px;padding:0 28px;border-radius:16px;background:#fff;color:var(--accent-strong);font-weight:800;text-decoration:none}
+footer{padding:0 0 40px;color:var(--ink-faint);font-size:.82rem;text-align:center}
+.barra-fixa{position:fixed;left:12px;right:12px;bottom:12px;z-index:20;display:none}
+.barra-fixa a{display:flex;align-items:center;justify-content:center;height:54px;border-radius:16px;background:var(--accent-gradient);color:#fff;font-weight:800;text-decoration:none;box-shadow:var(--shadow-accent)}
+@media(max-width:959px){.barra-fixa.mostrar{display:block}}
+.mascote{width:64px;height:64px;flex:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topo">
+    <img src="/marca/sina-logo.svg" alt="Sina">
+    <a class="entrar" href="/">Já tenho convite →</a>
+  </header>
+
+  <div class="hero">
+    <div>
+      <span class="selo"><i></i>Acesso antecipado · por convite</span>
+      <h1>Revise no dia certo. <em>Pelo seu acerto</em>, não pelo calendário.</h1>
+      <p class="sub">A Sina é uma plataforma de revisão espaçada para quem estuda para <b>residência médica</b>. Ela calcula quando cada tema precisa voltar a partir do <b>seu desempenho</b>, em vez de 1-7-30 igual para todo mundo.</p>
+      <ul class="pontos">
+        <li><span>✓</span>Lista do dia ponderada: mais questões onde o risco de esquecer é maior</li>
+        <li><span>✓</span>Funciona com o banco de questões e as aulas que você já usa</li>
+        <li><span>✓</span>Ajuste automático toda semana, a partir dos seus números</li>
+      </ul>
+    </div>
+
+    <div class="cartao" id="lista">
+      <form id="form" novalidate>
+        <h2>Entre na lista de espera</h2>
+        <p class="leg">Os convites saem aos poucos, por ordem de inscrição.</p>
+        <label class="c" for="nome">Nome</label>
+        <input class="t" id="nome" name="nome" autocomplete="given-name" maxlength="80" required>
+        <label class="c" for="email">E-mail</label>
+        <input class="t" id="email" name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" required>
+        <div class="dupla">
+          <div>
+            <label class="c" for="ano">Quando é a sua prova?</label>
+            <select class="t" id="ano" name="ano">
+              <option value="">Escolha</option>
+              <option value="2026">2026</option><option value="2027">2027</option><option value="2028">2028</option>
+              <option value="2029+">2029 ou depois</option><option value="nao-sei">Ainda não sei</option>
+            </select>
+          </div>
+          <div>
+            <label class="c" for="banco">Banco de questões <small>(opcional)</small></label>
+            <select class="t" id="banco" name="banco">
+              <option value="">Escolha</option>
+              <option>Medway</option><option>Estratégia MED</option><option>MedCof</option><option>Medgrupo</option>
+              <option>Sanar</option><option>Aristo</option><option>Outro</option><option>Nenhum ainda</option>
+            </select>
+          </div>
+        </div>
+        <div class="oculto-robo" aria-hidden="true"><label>Site <input id="site" name="site" tabindex="-1" autocomplete="off"></label></div>
+        <label class="aceite"><input type="checkbox" id="aceite"> <span>Aceito receber por e-mail o convite e novidades da Sina. Dá para sair quando quiser.</span></label>
+        <button class="cta" id="enviar" type="submit">Quero entrar na lista</button>
+        <div class="erro" id="erro" role="alert"></div>
+        <p class="miuda">Seu e-mail só é usado para o convite e novidades da Sina.</p>
+      </form>
+      <div class="ok" id="ok" aria-live="polite">
+        <svg class="mascote" viewBox="-45 -45 190 190" aria-hidden="true"><use href="#sina"/></svg>
+        <h2 id="okTitulo">Você está na lista!</h2>
+        <div class="num" id="okNum">#1</div>
+        <p id="okTexto"></p>
+        <div class="compartilhar">
+          <a class="zap" id="zap" target="_blank" rel="noopener">Mandar no WhatsApp</a>
+          <button class="copiar" id="copiar" type="button">Copiar link</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section class="bloco">
+    <div class="video-area">
+      <div class="celular"><video src="/videos/sina-em-30s.mp4" poster="/videos/sina-em-30s-capa.jpg" controls playsinline preload="none"></video></div>
+      <div>
+        <span class="eyebrow">A Sina em 30 segundos</span>
+        <h3 class="tit">Cada tema no seu tempo</h3>
+        <p class="lead">Quem acerta bastante um tema não precisa revisá-lo toda semana. Quem está errando precisa vê-lo de novo logo. A Sina acompanha cada tema separadamente e marca a próxima revisão a partir do seu resultado.</p>
+        <div class="comparar">
+          <div class="eles"><h4>Revisão fixa (1-7-30)</h4><ul><li>• Mesmo intervalo para todo mundo</li><li>• Tema fácil e tema difícil no mesmo ritmo</li><li>• Atrasou? A tabela não sabe</li></ul></div>
+          <div class="nos"><h4>Sina</h4><ul><li>✓ Intervalo de cada tema pelo seu acerto</li><li>✓ Mais questões onde você mais precisa</li><li>✓ Recalcula tudo quando você atrasa</li></ul></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="bloco">
+    <span class="eyebrow">Como funciona</span>
+    <h3 class="tit">Três passos por dia</h3>
+    <div class="passos">
+      <div class="passo"><span class="n">1</span><h4>Abra um tema com questões</h4><p>Uma vista rápida na aula, depois as questões de abertura. Você lança o bloco na Sina com o que fez e quanto acertou.</p></div>
+      <div class="passo"><span class="n">2</span><h4>Gere a lista do dia</h4><p>Diga quantas questões cabem no seu dia. A Sina divide entre os temas que vencem, do mais urgente para o menos.</p></div>
+      <div class="passo"><span class="n">3</span><h4>Faça e conclua</h4><p>Monte as listas no seu banco de questões, faça e informe os acertos. A próxima data de cada tema sai do seu resultado.</p></div>
+    </div>
+  </section>
+
+  <section class="bloco">
+    <span class="eyebrow">O que vem junto</span>
+    <h3 class="tit">Feita para a rotina de quem estuda para residência</h3>
+    <div class="grade">
+      <div class="item"><div class="ic">🧠</div><h4>Rememoração ativa</h4><p>No dia seguinte a um tema novo, você tenta lembrar tudo sozinho antes de qualquer questão.</p><cite>Roediger &amp; Karpicke, 2006</cite></div>
+      <div class="item"><div class="ic">🌙</div><h4>Relâmpago antes de dormir</h4><p>1 a 2 minutos relendo as frases dos seus erros do dia, perto da hora de dormir.</p><cite>Gais, Lucas &amp; Born, 2006</cite></div>
+      <div class="item"><div class="ic">📅</div><h4>Espaçamento de verdade</h4><p>Estudar em sessões espaçadas retém mais do que estudar tudo de uma vez.</p><cite>Cepeda et al., 2006</cite></div>
+      <div class="item"><div class="ic">📊</div><h4>Simulados por área</h4><p>Lance seus simulados por grande área e acompanhe a evolução, separado das revisões.</p></div>
+      <div class="item"><div class="ic">⚙️</div><h4>Ajuste automático semanal</h4><p>Toda semana a Sina confere se as revisões estão batendo a sua meta e sugere ajustes.</p></div>
+      <div class="item"><div class="ic">🌴</div><h4>Folgas sem culpa</h4><p>Marcou folga? As revisões vão para o próximo dia de estudo e a sequência não quebra.</p></div>
+    </div>
+  </section>
+
+  <section class="bloco faq">
+    <span class="eyebrow">Perguntas</span>
+    <h3 class="tit">Antes de entrar</h3>
+    <details><summary>Quando recebo acesso?</summary><p>Os convites estão sendo liberados aos poucos, por ordem da lista. Quando chegar a sua vez, você recebe um e-mail com o link para criar a senha.</p></details>
+    <details><summary>Preciso trocar de cursinho ou de banco de questões?</summary><p>Não. A Sina não tem aulas nem questões próprias: ela organiza as suas revisões e funciona junto com o que você já usa.</p></details>
+    <details><summary>Funciona no celular?</summary><p>Sim, no navegador do celular e do computador, com a mesma conta.</p></details>
+    <details><summary>Já uso Anki. Serve para mim?</summary><p>Serve. O Anki cuida de cards; a Sina cuida de quando revisar cada tema com questões, que é o formato da prova. Muita gente usa os dois.</p></details>
+    <details><summary>O que vocês fazem com meus dados?</summary><p>Na lista de espera guardamos só o que você preencheu, para mandar o convite e novidades da Sina. Para sair da lista, responda qualquer e-mail nosso pedindo a remoção.</p></details>
+  </section>
+
+  <div class="final">
+    <h3>Garanta seu lugar na fila</h3>
+    <p>Leva 20 segundos. Os primeiros da lista recebem o convite primeiro.</p>
+    <a href="#lista">Entrar na lista de espera</a>
+  </div>
+  <footer>Sina · revisão espaçada para residência médica</footer>
+</div>
+
+<div class="barra-fixa" id="barra"><a href="#lista">Entrar na lista de espera</a></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="gS" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4F46E5"/><stop offset="1" stop-color="#8B5CF6"/></linearGradient>
+  <g id="sina">
+    <path d="M50 -20 Q72 -12 50 6" stroke="#A5B4FC" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+    <circle cx="50" cy="-20" r="6.8" fill="#7C83F7"/><circle cx="116" cy="28" r="6" fill="#7C83F7"/><circle cx="100" cy="104" r="6.4" fill="#7C83F7"/><circle cx="2" cy="104" r="5.8" fill="#7C83F7"/><circle cx="-16" cy="28" r="6.2" fill="#7C83F7"/>
+    <path d="M90 36 Q110 20 116 28 M82 82 Q104 110 100 104 M20 82 Q-4 110 2 104 M10 36 Q-12 18 -16 28" stroke="#A5B4FC" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+    <path d="M55 7c20.5 1.5 37.5 17.2 36.4 41.5-1 22.6-15.8 38.9-37.7 42.6C30.6 95 8.8 80.3 6.6 56.2 4.4 31.9 25.4 4.8 55 7z" fill="url(#gS)"/>
+    <ellipse cx="34" cy="27" rx="12" ry="6.5" fill="#fff" opacity=".3" transform="rotate(-24 34 27)"/>
+    <ellipse cx="39.5" cy="53" rx="6.6" ry="8.8" fill="#fff"/><ellipse cx="63" cy="53" rx="6.6" ry="8.8" fill="#fff"/>
+    <path d="M42 68 Q51 77 60 68" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+  </g>
+</defs></svg>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const utm = {};
+  ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'ref'].forEach(k => { if (params.get(k)) utm[k] = params.get(k); });
+  if (!utm.utm_source && /instagram/i.test(navigator.userAgent)) utm.utm_source = 'instagram-app';
+  const origem = utm.utm_source || (document.referrer ? new URL(document.referrer).hostname : 'direto');
+  const linkPagina = location.origin + '/espera';
+
+  function erro(msg) { const e = $('erro'); e.textContent = msg; e.style.display = msg ? 'block' : 'none'; }
+
+  $('form').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    erro('');
+    const nome = $('nome').value.trim(), email = $('email').value.trim();
+    if (nome.length < 2) { erro('Escreva seu nome.'); $('nome').focus(); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) { erro('Confira o seu e-mail.'); $('email').focus(); return; }
+    if (!$('aceite').checked) { erro('Marque que aceita receber o convite por e-mail.'); return; }
+    const bt = $('enviar'); bt.disabled = true; bt.textContent = 'Enviando…';
+    try {
+      const r = await fetch('/api/espera', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nome, email, ano_prova: $('ano').value, banco: $('banco').value, consentimento: true, origem, utm, site: $('site').value })
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.erro) throw new Error(j.erro || 'Não consegui salvar agora. Tente de novo.');
+      const res = j.resultado || {};
+      const primeiro = nome.split(' ')[0];
+      $('okTitulo').textContent = res.jaInscrito ? `${primeiro}, você já estava na lista!` : `Pronto, ${primeiro}! Você está na lista.`;
+      $('okNum').textContent = res.posicao ? '#' + res.posicao : '✓';
+      $('okTexto').textContent = `Quando chegar a sua vez, o convite vai para ${email.toLowerCase()}. Conhece alguém que estuda para residência? Manda para essa pessoa.`;
+      const msg = 'Entrei na lista de espera da Sina, uma plataforma de revisão espaçada para residência que calcula as revisões pelo seu acerto: ' + linkPagina;
+      $('zap').href = 'https://wa.me/?text=' + encodeURIComponent(msg);
+      $('form').style.display = 'none';
+      $('ok').style.display = 'block';
+      $('barra').classList.remove('mostrar');
+      inscrito = true;
+      $('lista').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } catch (e) {
+      erro(e.message);
+    } finally {
+      bt.disabled = false; bt.textContent = 'Quero entrar na lista';
+    }
+  });
+
+  $('copiar').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(linkPagina); $('copiar').textContent = 'Link copiado ✓'; }
+    catch (e) { $('copiar').textContent = linkPagina; }
+  });
+
+  // botão fixo no celular quando o formulário sai da tela
+  let inscrito = false;
+  const barra = $('barra');
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(es => es.forEach(en => barra.classList.toggle('mostrar', !en.isIntersecting && !inscrito)), { threshold: 0 })
+      .observe($('lista'));
+  }
+})();
+</script>
+</body>
+</html>
