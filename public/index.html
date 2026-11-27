@@ -3011,10 +3011,10 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
 .ajustes-dobra[open] > summary::before{ content: '▾ '; }
 
 /* ---------- tutorial ---------- */
-.tour-fundo{ position: fixed; inset: 0; z-index: 9000; pointer-events: auto; }
+.tour-fundo{ position: fixed; inset: 0; z-index: 19000; pointer-events: auto; }
 .tour-fundo.sem-alvo{ background: rgba(10, 10, 30, .55); }
-.tour-foco{ position: fixed; z-index: 9001; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(10, 10, 30, .55), 0 0 0 3px var(--accent); transition: top .25s ease, left .25s ease, width .25s ease, height .25s ease; pointer-events: none; }
-.tour-card{ position: fixed; z-index: 9002; width: min(380px, calc(100vw - 24px)); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.25); padding: 18px 18px 14px; transition: top .25s ease, left .25s ease; }
+.tour-foco{ position: fixed; z-index: 19001; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(10, 10, 30, .55), 0 0 0 3px var(--accent); transition: top .25s ease, left .25s ease, width .25s ease, height .25s ease; pointer-events: none; }
+.tour-card{ position: fixed; z-index: 19002; width: min(380px, calc(100vw - 24px)); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.25); padding: 18px 18px 14px; transition: top .25s ease, left .25s ease; }
 .tour-card.centro{ left: 50% !important; top: 50% !important; transform: translate(-50%, -50%); width: min(440px, calc(100vw - 24px)); }
 .tour-cab{ display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .tour-avatar{ width: 40px; height: 40px; flex: 0 0 40px; }
@@ -3025,6 +3025,7 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
 .tour-pontos{ display: flex; gap: 5px; margin-right: auto; }
 .tour-pontos i{ width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
 .tour-pontos i.on{ background: var(--accent); width: 18px; border-radius: 4px; }
+body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 19003; background: #F59E0B; color: #1B1A3A; font-weight: 800; font-size: .8rem; padding: 6px 14px; border-radius: 999px; box-shadow: 0 6px 18px rgba(0,0,0,.2); pointer-events: none; }
 .tour-pular{ background: none; border: 0; font: inherit; font-size: .82rem; color: var(--ink-faint); cursor: pointer; padding: 6px 4px; }
 
 /* ---------- cores das áreas ---------- */
@@ -10483,35 +10484,96 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
     // =====================================================================
     const Tutorial = (function() {
       const AVATAR = '<svg class="tour-avatar" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="tourG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4F46E5"/><stop offset="1" stop-color="#8B5CF6"/></linearGradient></defs><path d="M55 7c20.5 1.5 37.5 17.2 36.4 41.5-1 22.6-15.8 38.9-37.7 42.6C30.6 95 8.8 80.3 6.6 56.2 4.4 31.9 25.4 4.8 55 7z" fill="url(#tourG)"/><ellipse cx="39.5" cy="53" rx="6.6" ry="8.8" fill="#fff"/><ellipse cx="63" cy="53" rx="6.6" ry="8.8" fill="#fff"/></svg>';
+      const EXEMPLO_BLOCO = { blocoArea: 'PED', blocoSubarea: 'Bronquiolite', blocoTotal: '20', blocoAcertos: '16' };
+      function preencherBlocoExemplo() {
+        const wrap = document.getElementById('lancarBlocoHojeWrap');
+        if (wrap && wrap.classList.contains('is-hidden') && typeof toggleLancarBlocoHoje === 'function') toggleLancarBlocoHoje();
+        Object.keys(EXEMPLO_BLOCO).forEach(id => { const el = document.getElementById(id); if (el) el.value = EXEMPLO_BLOCO[id]; });
+      }
+      function limparBlocoExemplo() {
+        Object.keys(EXEMPLO_BLOCO).forEach(id => { const el = document.getElementById(id); if (el && el.value === EXEMPLO_BLOCO[id]) el.value = ''; });
+        const wrap = document.getElementById('lancarBlocoHojeWrap');
+        if (wrap && !wrap.classList.contains('is-hidden') && typeof toggleLancarBlocoHoje === 'function') toggleLancarBlocoHoje();
+      }
+      function abrirModalExemplo() {
+        const item = Array.isArray(reviewQueue) ? reviewQueue.find(it => it && it.tipo !== 'rememoracao_ativa' && Number(it.questoesSugeridas) > 0) : null;
+        if (!item || typeof abrirReviewModal !== 'function') return;
+        abrirReviewModal(item);
+        const ac = document.getElementById('modalAcertos');
+        if (ac) ac.value = String(Math.max(1, Math.round(Number(item.questoesSugeridas) * 0.8)));
+      }
+      function fecharModalExemplo() {
+        if (typeof fecharReviewModal === 'function') { try { fecharReviewModal(); } catch (e) {} }
+      }
       const PASSOS = [
         { titulo: 'Oi! Eu sou a Sina 👋',
-          texto: 'Eu organizo as suas revisões para você lembrar do que estudou <b>sem revisar tudo todo dia</b>. Você faz questões, me conta como foi, e eu calculo quando cada tema precisa voltar. Vou te mostrar como funciona em 1 minuto.' },
-        { pagina: 'sessaoHoje', alvo: '#btnToggleLancarBloco',
+          texto: 'Eu organizo as suas revisões para você lembrar do que estudou <b>sem revisar tudo todo dia</b>. Você faz questões, me conta como foi, e eu calculo quando cada tema precisa voltar.<br><br>Para mostrar, montei <b>uma conta de exemplo</b> com uns dois meses de estudo. Nada disso é seu e nada vai ser salvo.' },
+        { pagina: 'sessaoHoje', alvo: '#flowStepHojeAcao', antes: preencherBlocoExemplo, depois: limparBlocoExemplo,
           titulo: '1. Estudou um tema novo? Lance aqui',
-          texto: 'Depois de fazer questões de um tema pela primeira vez, clique em <b>Lançar bloco novo</b> e informe a <b>área</b> (ex.: PED), o <b>tema</b> (ex.: diarreias), quantas questões fez e quantas acertou. A partir daí eu cuido das revisões desse tema.' },
+          texto: 'Depois de fazer questões de um tema pela primeira vez, abra <b>Lançar bloco novo</b> e preencha a <b>área</b>, o <b>tema</b>, quantas questões fez e quantas acertou, como neste exemplo. A partir daí eu cuido das revisões dele.' },
         { pagina: 'sessaoHoje', alvo: '#flowStepHojeFila',
           titulo: '2. Todo dia, comece por aqui',
-          texto: 'Aqui você vê quantas revisões tem hoje. Escolha <b>quantas questões quer fazer</b> no total e clique em <b>Gerar lista</b>: eu divido essas questões entre os temas que mais precisam.' },
+          texto: 'Este é o resumo do dia: quantas revisões estão esperando, quantas questões você já fez e o acerto de hoje. Escolha <b>quantas questões quer fazer</b> e clique em <b>Gerar lista</b>.' },
         { pagina: 'sessaoHoje', alvo: '#queueCard',
-          titulo: '3. Revise e me conte como foi',
-          texto: 'Faça as questões sugeridas de cada tema (no banco de questões que você já usa) e clique em <b>Concluir</b> para registrar quantas acertou. Foi bem? O tema volta mais tarde. Errou bastante? Ele volta logo.' },
+          titulo: '3. A sua lista do dia',
+          texto: 'Cada linha é um tema que precisa de revisão hoje, já com o <b>número de questões sugerido</b>. Os mais urgentes vêm primeiro. Faça as questões no banco que você já usa e clique em <b>Concluir</b>.' },
+        { pagina: 'sessaoHoje', alvo: '#reviewModal', antes: abrirModalExemplo, depois: fecharModalExemplo,
+          titulo: '4. Conte como foi',
+          texto: 'Ao concluir, você informa <b>quantas acertou</b>. Foi bem? O tema volta daqui a mais tempo. Errou bastante? Ele volta logo. Dá para anotar o que errou, e isso aparece no Relâmpago à noite.' },
         { pagina: 'sessaoHoje', alvo: '#flowStepRelampago',
-          titulo: '4. Antes de dormir: Relâmpago',
-          texto: 'Escreva frases curtas com o que você errou ou não pode esquecer. À noite, releia tudo aqui em 1–2 minutos: ler antes de dormir ajuda a fixar.' },
-        { alvo: '.tab[data-page="dashboard"]',
-          titulo: '5. Acompanhe a evolução',
-          texto: 'No <b>Dashboard</b> você vê seu acerto por área, quantas questões já fez, os temas mais frágeis e o resultado dos simulados.' },
-        { alvo: '.tab[data-page="ajustes"]',
-          titulo: '6. Do seu jeito',
+          titulo: '5. Antes de dormir: Relâmpago',
+          texto: 'Aqui aparece tudo o que você estudou hoje, com as <b>frases</b> que você escreveu sobre os erros. Reler isso em 1–2 minutos antes de dormir ajuda a fixar.' },
+        { pagina: 'dashboard', alvo: '.dash-hero',
+          titulo: '6. Acompanhe a evolução',
+          texto: 'No <b>Dashboard</b> você vê o acerto recente, quantas questões já fez, os dias seguidos de estudo e as revisões que vêm por aí.' },
+        { pagina: 'dashboard', alvo: '#areaDetailList',
+          titulo: '7. Onde você está melhor e pior',
+          texto: 'Cada área tem um card com o acerto de vida, o da janela recente e quantos temas estão atrasados. O traço na barra é a sua meta.' },
+        { pagina: 'dashboard', alvo: '#simuladosCard',
+          titulo: '8. Simulados',
+          texto: 'Fez um simulado? Lance o número de questões e de acertos por área. Ele conta nas suas estatísticas, mas não mexe nas revisões, e aqui você vê a evolução de um simulado para outro.' },
+        { pagina: 'sessaoHoje', alvo: '.tab[data-page="ajustes"]',
+          titulo: '9. Do seu jeito',
           texto: 'Em <b>Ajustes → Meu estudo</b> você escolhe o quanto quer lembrar e quantas questões de revisão fazer por dia. Também dá para marcar folgas sem perder a sequência.' },
-        { alvo: '#sina',
+        { pagina: 'sessaoHoje', alvo: '#sina',
           titulo: 'Eu fico aqui no canto',
           texto: 'Vou te dando dicas conforme você estuda. Se eu atrapalhar, dá para me esconder em Ajustes → Aparência.' },
-        { titulo: 'Pronto para começar?',
-          texto: 'O primeiro passo é lançar o primeiro tema que você estudou. Quanto mais você lançar, melhor eu fico em prever o que você vai esquecer.',
+        { titulo: 'Agora é com você!',
+          texto: 'Vou tirar os dados de exemplo e voltar para a sua conta. O primeiro passo é lançar o primeiro tema que você estudou. Quanto mais você lança, melhor eu fico em prever o que você vai esquecer.',
           fim: true }
       ];
-      let i = 0, els = null, ativo = false;
+      let i = 0, els = null, ativo = false, emDemo = false, filaAntes = false;
+      function recarregarTelas() {
+        try {
+          if (filaAntes && !emDemo) { gerarFilaHoje({ silent: true }); }
+          else if (emDemo) { gerarFilaHoje({ silent: true }); }
+          else { reviewQueue = []; filaJaGeradaNestaSessao = false; renderFilaRevisoes([]); }
+        } catch (e) { console.warn('tutorial fila:', e); }
+        [carregarTemasHoje, carregarStreak, carregarHeroDiario, carregarAreasAtivas].forEach(fn => {
+          try { fn(); } catch (e) { console.warn('tutorial recarregar:', e); }
+        });
+        try { carregarRevisaoRelampago(0); } catch (e) {}
+        try { dashboardAnalyticsCache = null; } catch (e) {}
+        try { if (document.getElementById('dashboard').classList.contains('active')) fetchDashboardAnalytics(); } catch (e) {}
+        try { if (typeof simuladosCache !== 'undefined' && simuladosCache) carregarSimulados(); } catch (e) {}
+      }
+      async function ligarDemo() {
+        if (!window.SinaDemo) return;
+        try {
+          filaAntes = !!filaJaGeradaNestaSessao;
+          await window.SinaDemo.ligar();
+          emDemo = true;
+          document.body.classList.add('em-demo');
+          recarregarTelas();
+        } catch (e) { console.warn('demo indisponível:', e); emDemo = false; }
+      }
+      function desligarDemo() {
+        if (!emDemo) return;
+        window.SinaDemo.desligar();
+        emDemo = false;
+        document.body.classList.remove('em-demo');
+        recarregarTelas();
+      }
 
       function montar() {
         if (els) return;
@@ -10578,14 +10640,18 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
         }
         card.style.top = top + 'px'; card.style.left = left + 'px';
       }
+      let passoAnterior = null;
       function render() {
         const p = PASSOS[i];
+        if (passoAnterior && passoAnterior !== p && typeof passoAnterior.depois === 'function') { try { passoAnterior.depois(); } catch (e) {} }
+        passoAnterior = p;
         if (p.pagina && typeof switchPage === 'function') {
           const pg = document.getElementById(p.pagina);
           if (pg && !pg.classList.contains('active')) switchPage(p.pagina);
         }
+        if (typeof p.antes === 'function') { try { p.antes(); } catch (e) { console.warn(e); } }
         const el = alvoVisivel(p.alvo);
-        if (el) el.scrollIntoView({ block: 'center', behavior: 'instant' in document.documentElement.style ? 'instant' : 'auto' });
+        if (el) el.scrollIntoView({ block: 'center', behavior: 'auto' });
         const pontos = PASSOS.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('');
         const ultimo = i === PASSOS.length - 1;
         els.card.innerHTML = `
@@ -10605,6 +10671,7 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
           else if (a === 'comecar') { fechar(); comecarPrimeiroTema(); }
         }));
         requestAnimationFrame(() => { posicionar(); requestAnimationFrame(posicionar); });
+        setTimeout(posicionar, 350); // telas que carregam dados de exemplo
         const btn = els.card.querySelector('.btn-primary');
         if (btn) btn.focus({ preventScroll: true });
       }
@@ -10622,15 +10689,21 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
           if (area) { area.scrollIntoView({ block: 'center' }); area.focus(); }
         }, 150);
       }
-      function abrir() {
+      async function abrir() {
         if (ativo) return;
-        ativo = true; i = 0;
+        ativo = true; i = 0; passoAnterior = null;
         montar(); render();
+        await ligarDemo();
+        posicionar();
       }
       function fechar() {
+        if (passoAnterior && typeof passoAnterior.depois === 'function') { try { passoAnterior.depois(); } catch (e) {} }
+        passoAnterior = null;
         ativo = false;
         try { localStorage.setItem('tutorialVisto', '1'); } catch (e) {}
         desmontar();
+        desligarDemo();
+        if (typeof switchPage === 'function') switchPage('sessaoHoje');
       }
       function talvezAbrirParaNovato() {
         let visto = false;

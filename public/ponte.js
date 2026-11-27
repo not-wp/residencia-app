@@ -22,7 +22,73 @@
     return data && data.session ? data.session.access_token : '';
   }
 
+  // ---------------------------------------------------------------------------
+  // Modo demonstração (tutorial): as leituras respondem com um histórico
+  // fictício; nada é gravado. As datas são deslocadas para "hoje".
+  // ---------------------------------------------------------------------------
+  const demo = { ativo: false, dados: null };
+  function deslocarDatas(obj, dias) {
+    if (!dias) return obj;
+    const ms = dias * 86400000;
+    const pad = n => String(n).padStart(2, '0');
+    const fmtIso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const base = new Date();
+    function str(v) {
+      let m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (m) return fmtIso(new Date(new Date(+m[1], +m[2] - 1, +m[3]).getTime() + ms));
+      if (/^\d{4}-\d{2}-\d{2}T/.test(v)) { const d = new Date(v); return isNaN(d) ? v : new Date(d.getTime() + ms).toISOString(); }
+      m = v.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+      if (m) { const d = new Date(new Date(+m[3], +m[2] - 1, +m[1]).getTime() + ms); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`; }
+      m = v.match(/^(\d{2})\/(\d{2})$/);
+      if (m) {
+        let d = new Date(base.getFullYear(), +m[2] - 1, +m[1]);
+        if (d - base > 200 * 86400000) d = new Date(base.getFullYear() - 1, +m[2] - 1, +m[1]);
+        d = new Date(d.getTime() + ms);
+        return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
+      }
+      return v;
+    }
+    (function andar(o) {
+      if (Array.isArray(o)) { o.forEach((v, i) => { if (typeof v === 'string') o[i] = str(v); else if (v && typeof v === 'object') andar(v); }); return; }
+      Object.keys(o).forEach(k => {
+        const v = o[k];
+        if (typeof v === 'string') o[k] = str(v);
+        else if (typeof v === 'number' && k === 'ts' && v > 1.5e12) o[k] = v + ms;
+        else if (v && typeof v === 'object') andar(v);
+      });
+    })(obj);
+    return obj;
+  }
+  async function carregarDemo() {
+    if (demo.dados) return;
+    const r = await fetch('/tutorial-demo.json', { cache: 'no-store' });
+    const d = await r.json();
+    const hoje = new Date(Date.now() - 4 * 3600e3); // dia de estudo vira às 4h
+    const [a, m, dd] = String(d.geradoEm).split('-').map(Number);
+    const ger = new Date(a, m - 1, dd);
+    const alvo = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+    const dias = Math.round((alvo - ger) / 86400000);
+    demo.dados = deslocarDatas(d.respostas, dias);
+  }
+  function respostaDemo(fn, args) {
+    if (!demo.dados) return undefined;
+    let chave = fn;
+    if (fn === 'apiGetRevisaoRelampago' && args && args[0] && Number(args[0].offsetDias) > 0) chave = 'apiGetRevisaoRelampago_ontem';
+    const r = demo.dados[chave];
+    return r === undefined ? undefined : JSON.parse(JSON.stringify(r));
+  }
+  window.SinaDemo = {
+    async ligar() { await carregarDemo(); demo.ativo = true; },
+    desligar() { demo.ativo = false; },
+    get ativo() { return demo.ativo; }
+  };
+
   async function chamar(fn, args) {
+    if (demo.ativo) {
+      const r = respostaDemo(fn, args);
+      if (r !== undefined) return r;
+      if (!/^api(Get|List|Dashboard|Chart|Plan)/.test(fn)) throw new Error('Modo demonstração: nada é salvo.');
+    }
     const token = await tokenAtual();
     let r;
     try {
