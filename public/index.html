@@ -10623,11 +10623,15 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
         fundo.classList.remove('sem-alvo');
         card.classList.remove('centro');
         foco.style.display = 'block';
-        const r = el.getBoundingClientRect();
+        const r0 = el.getBoundingClientRect();
         const m = 6;
+        const vw = window.innerWidth, vh = window.innerHeight;
+        // destaque recortado à parte visível da tela
+        const r = { top: Math.max(r0.top, 4), left: r0.left, right: r0.right, width: r0.width, bottom: Math.min(r0.bottom, vh - 4) };
+        r.height = Math.max(0, r.bottom - r.top);
         foco.style.top = (r.top - m) + 'px'; foco.style.left = (r.left - m) + 'px';
         foco.style.width = (r.width + 2 * m) + 'px'; foco.style.height = (r.height + 2 * m) + 'px';
-        const cw = card.offsetWidth, ch = card.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+        const cw = card.offsetWidth, ch = card.offsetHeight;
         let top, left;
         if (r.right + 16 + cw < vw && r.height < vh * 0.6 && r.width < vw * 0.35) { // ao lado (itens da barra lateral)
           left = r.right + 18; top = Math.min(Math.max(12, r.top + r.height / 2 - ch / 2), vh - ch - 12);
@@ -10635,10 +10639,22 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
           top = r.bottom + 14; left = Math.min(Math.max(12, r.left), vw - cw - 12);
         } else if (r.top - 14 - ch > 0) { // acima
           top = r.top - 14 - ch; left = Math.min(Math.max(12, r.left), vw - cw - 12);
-        } else { // não cabe: canto inferior
-          top = vh - ch - 12; left = Math.max(12, (vw - cw) / 2);
+        } else { // alvo alto: cartão no canto inferior direito, cobrindo o mínimo
+          top = vh - ch - 16; left = Math.max(12, vw - cw - 24);
         }
         card.style.top = top + 'px'; card.style.left = left + 'px';
+      }
+      // Rola a página para o alvo ficar logo abaixo do cabeçalho fixo, com o
+      // cartão do tutorial embaixo dele (ou no canto, se o alvo for alto).
+      function rolarAte(el) {
+        if (!el) return;
+        if (getComputedStyle(el).position === 'fixed' || el.closest('.sidebar, .modal-overlay, #sina')) return;
+        const topbar = document.querySelector('.topbar');
+        const folga = (topbar ? topbar.getBoundingClientRect().height : 0) + 16;
+        const antes = el.style.scrollMarginTop;
+        el.style.scrollMarginTop = folga + 'px';
+        el.scrollIntoView({ block: 'start', behavior: 'auto' });
+        el.style.scrollMarginTop = antes;
       }
       let passoAnterior = null;
       function render() {
@@ -10650,8 +10666,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
           if (pg && !pg.classList.contains('active')) switchPage(p.pagina);
         }
         if (typeof p.antes === 'function') { try { p.antes(); } catch (e) { console.warn(e); } }
-        const el = alvoVisivel(p.alvo);
-        if (el) el.scrollIntoView({ block: 'center', behavior: 'auto' });
+        rolarAte(alvoVisivel(p.alvo));
         const pontos = PASSOS.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('');
         const ultimo = i === PASSOS.length - 1;
         els.card.innerHTML = `
@@ -10671,7 +10686,15 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
           else if (a === 'comecar') { fechar(); comecarPrimeiroTema(); }
         }));
         requestAnimationFrame(() => { posicionar(); requestAnimationFrame(posicionar); });
-        setTimeout(posicionar, 350); // telas que carregam dados de exemplo
+        // telas que abrem/carregam depois (formulário, modal, dados de exemplo)
+        // podem rolar a página ao focar um campo: reposiciona o foco no alvo.
+        setTimeout(() => {
+          if (!ativo || PASSOS[i] !== p) return;
+          const foco = document.activeElement;
+          if (foco && foco !== document.body && els && !els.card.contains(foco)) { try { foco.blur(); } catch (e) {} }
+          rolarAte(alvoVisivel(p.alvo));
+          posicionar();
+        }, 300);
         const btn = els.card.querySelector('.btn-primary');
         if (btn) btn.focus({ preventScroll: true });
       }
