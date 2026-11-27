@@ -1,0 +1,351 @@
+// =============================================================================
+// Ponte entre o app (feito para o Apps Script) e a plataforma.
+//  - imita google.script.run: cada chamada vira POST /api/rpc com o token da sessão
+//  - tela de login (Supabase Auth, e-mail e senha; cadastro só por convite)
+//  - card "Conta" em Ajustes: sair, importar dados da planilha, convidar amigos (admin)
+// Carregado no <head>, antes do script do app.
+// =============================================================================
+(function () {
+  'use strict';
+
+  let sb = null;
+  let liberar;
+  const pronto = new Promise(r => { liberar = r; });
+  let liberado = false;
+
+  // ---------------------------------------------------------------------------
+  // google.script.run
+  // ---------------------------------------------------------------------------
+  async function tokenAtual() {
+    await pronto;
+    const { data } = await sb.auth.getSession();
+    return data && data.session ? data.session.access_token : '';
+  }
+
+  async function chamar(fn, args) {
+    const token = await tokenAtual();
+    let r;
+    try {
+      r = await fetch('/api/rpc', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ fn, args })
+      });
+    } catch (e) {
+      throw new Error('Sem conexão com o servidor.');
+    }
+    let corpo = null;
+    try { corpo = await r.json(); } catch (e) { corpo = null; }
+    if (r.status === 401) {
+      mostrarLogin('Sua sessão expirou. Entre de novo.');
+      throw new Error('Sessão expirada.');
+    }
+    if (!r.ok || !corpo || corpo.erro) {
+      throw new Error((corpo && corpo.erro) || ('Erro do servidor (' + r.status + ')'));
+    }
+    return corpo.resultado;
+  }
+
+  function criarRunner() {
+    let ok = null;
+    let falha = null;
+    let userObj;
+    const px = new Proxy({}, {
+      get(_, nome) {
+        if (nome === 'withSuccessHandler') return f => { ok = f; return px; };
+        if (nome === 'withFailureHandler') return f => { falha = f; return px; };
+        if (nome === 'withUserObject') return o => { userObj = o; return px; };
+        if (typeof nome !== 'string' || nome === 'then') return undefined;
+        return function () {
+          const args = Array.prototype.slice.call(arguments);
+          const o = ok, f = falha, u = userObj;
+          chamar(nome, args).then(
+            res => { if (o) o(res, u); },
+            err => { if (f) f(err, u); else console.error(nome, err); }
+          );
+        };
+      }
+    });
+    return px;
+  }
+
+  window.google = window.google || {};
+  window.google.script = {
+    get run() { return criarRunner(); },
+    url: {
+      getLocation(cb) {
+        const p = {};
+        const ps = {};
+        new URLSearchParams(location.search).forEach((v, k) => { p[k] = v; (ps[k] = ps[k] || []).push(v); });
+        cb({ parameter: p, parameters: ps, hash: location.hash.replace(/^#/, '') });
+      }
+    },
+    host: { setHeight() {}, setWidth() {}, close() {} }
+  };
+
+  // ---------------------------------------------------------------------------
+  // Tela de login
+  // ---------------------------------------------------------------------------
+  const CSS = `
+  #pl-login{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;
+    background:var(--paper, #f6f3ee);padding:20px;font-family:'Plus Jakarta Sans',system-ui,sans-serif}
+  #pl-login.oculto{display:none}
+  #pl-login .pl-card{width:100%;max-width:380px;background:var(--surface,#fff);border:1px solid var(--line,#e5e0d8);
+    border-radius:18px;padding:28px 26px;box-shadow:0 20px 60px rgba(0,0,0,.12);color:var(--ink,#1d2430)}
+  #pl-login h1{font-size:1.35rem;margin:0 0 4px}
+  #pl-login p.pl-sub{margin:0 0 18px;color:var(--ink-faint,#7a8190);font-size:.88rem}
+  #pl-login .pl-abas{display:flex;gap:6px;margin-bottom:16px;background:var(--surface-alt,#f1ede6);border-radius:10px;padding:4px}
+  #pl-login .pl-abas button{flex:1;border:0;background:none;padding:8px;border-radius:8px;font:inherit;font-weight:700;
+    color:var(--ink-faint,#7a8190);cursor:pointer}
+  #pl-login .pl-abas button.ativa{background:var(--surface,#fff);color:var(--ink,#1d2430);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  #pl-login label{display:block;font-size:.78rem;font-weight:700;margin:10px 0 4px;color:var(--ink-soft,#4a5260)}
+  #pl-login input{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid var(--line,#ddd6cc);border-radius:10px;
+    font:inherit;background:var(--surface,#fff);color:var(--ink,#1d2430)}
+  #pl-login .pl-btn{width:100%;margin-top:16px;padding:12px;border:0;border-radius:10px;font:inherit;font-weight:800;
+    background:var(--accent,#1f6f6b);color:#fff;cursor:pointer}
+  #pl-login .pl-btn[disabled]{opacity:.6;cursor:default}
+  #pl-login .pl-link{background:none;border:0;padding:0;margin-top:12px;font:inherit;font-size:.82rem;color:var(--accent,#1f6f6b);cursor:pointer}
+  #pl-login .pl-msg{margin-top:12px;font-size:.84rem;min-height:1.2em}
+  #pl-login .pl-msg.erro{color:var(--danger,#c0392b)}
+  #pl-login .pl-msg.ok{color:var(--success,#2e7d4f)}
+  .pl-conta-linha{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+  .pl-conta-linha input[type=email]{flex:1 1 220px}
+  .pl-convites{margin-top:10px;font-size:.82rem;color:var(--ink-soft,#4a5260);display:flex;flex-direction:column;gap:4px}
+  `;
+
+  function el(html) {
+    const t = document.createElement('template');
+    t.innerHTML = html.trim();
+    return t.content.firstChild;
+  }
+
+  let modo = 'entrar';
+  function montarLogin() {
+    if (document.getElementById('pl-login')) return;
+    const st = document.createElement('style');
+    st.textContent = CSS;
+    document.head.appendChild(st);
+    const box = el(`
+      <div id="pl-login" class="oculto">
+        <form class="pl-card" autocomplete="on">
+          <h1>Revisão Espaçada</h1>
+          <p class="pl-sub">Residência médica · acesso só por convite</p>
+          <div class="pl-abas">
+            <button type="button" data-modo="entrar" class="ativa">Entrar</button>
+            <button type="button" data-modo="criar">Criar conta</button>
+          </div>
+          <label for="pl-email">E-mail</label>
+          <input id="pl-email" type="email" autocomplete="email" required>
+          <label for="pl-senha">Senha</label>
+          <input id="pl-senha" type="password" autocomplete="current-password" minlength="6" required>
+          <button class="pl-btn" type="submit">Entrar</button>
+          <button class="pl-link" type="button" id="pl-esqueci">Esqueci minha senha</button>
+          <div class="pl-msg" id="pl-msg"></div>
+        </form>
+      </div>`);
+    document.body.appendChild(box);
+
+    box.querySelectorAll('.pl-abas button').forEach(b => b.addEventListener('click', () => {
+      modo = b.getAttribute('data-modo');
+      box.querySelectorAll('.pl-abas button').forEach(x => x.classList.toggle('ativa', x === b));
+      box.querySelector('.pl-btn').textContent = modo === 'entrar' ? 'Entrar' : 'Criar conta';
+      document.getElementById('pl-senha').setAttribute('autocomplete', modo === 'entrar' ? 'current-password' : 'new-password');
+      document.getElementById('pl-esqueci').style.display = modo === 'entrar' ? '' : 'none';
+      msg('');
+    }));
+    box.querySelector('form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const email = document.getElementById('pl-email').value.trim().toLowerCase();
+      const senha = document.getElementById('pl-senha').value;
+      const btn = box.querySelector('.pl-btn');
+      btn.disabled = true;
+      msg(modo === 'entrar' ? 'Entrando…' : 'Criando conta…');
+      try {
+        if (modo === 'entrar') {
+          const { error } = await sb.auth.signInWithPassword({ email, password: senha });
+          if (error) throw error;
+        } else {
+          const { data, error } = await sb.auth.signUp({ email, password: senha });
+          if (error) throw error;
+          if (!data.session) {
+            msg('Conta criada. Confirme pelo link enviado ao seu e-mail e depois entre.', 'ok');
+            btn.disabled = false;
+            return;
+          }
+        }
+      } catch (e) {
+        msg(traduzirErro(e), 'erro');
+      }
+      btn.disabled = false;
+    });
+    document.getElementById('pl-esqueci').addEventListener('click', async () => {
+      const email = document.getElementById('pl-email').value.trim().toLowerCase();
+      if (!email) { msg('Digite seu e-mail acima primeiro.', 'erro'); return; }
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin });
+      msg(error ? traduzirErro(error) : 'Se o e-mail tiver conta, chega um link para trocar a senha.', error ? 'erro' : 'ok');
+    });
+  }
+
+  function msg(texto, tipo) {
+    const m = document.getElementById('pl-msg');
+    if (!m) return;
+    m.textContent = texto || '';
+    m.className = 'pl-msg' + (tipo ? ' ' + tipo : '');
+  }
+
+  function traduzirErro(e) {
+    const t = String((e && (e.message || e.error_description)) || e || '');
+    if (/Database error saving new user|convite/i.test(t)) return 'Esse e-mail não foi convidado. Peça um convite para quem administra.';
+    if (/Invalid login credentials/i.test(t)) return 'E-mail ou senha incorretos.';
+    if (/Email not confirmed/i.test(t)) return 'Confirme seu e-mail pelo link que chegou na caixa de entrada.';
+    if (/already registered|already exists/i.test(t)) return 'Esse e-mail já tem conta. Use "Entrar".';
+    if (/Password should be at least/i.test(t)) return 'A senha precisa ter pelo menos 6 caracteres.';
+    if (/rate limit|too many/i.test(t)) return 'Muitas tentativas. Espere alguns minutos.';
+    return t || 'Algo deu errado.';
+  }
+
+  function mostrarLogin(aviso) {
+    montarLogin();
+    document.getElementById('pl-login').classList.remove('oculto');
+    if (aviso) msg(aviso, 'erro');
+  }
+  function esconderLogin() {
+    const b = document.getElementById('pl-login');
+    if (b) b.classList.add('oculto');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Card "Conta" em Ajustes
+  // ---------------------------------------------------------------------------
+  async function montarCardConta(sessao) {
+    const ajustes = document.getElementById('ajustes');
+    if (!ajustes || document.getElementById('pl-conta')) return;
+    const email = sessao.user.email;
+    const card = el(`
+      <div class="card" id="pl-conta">
+        <span class="eyebrow">Conta</span>
+        <h2>${escapar(email)}</h2>
+        <div class="pl-conta-linha">
+          <button type="button" class="btn btn-ghost btn-small" id="pl-sair">Sair</button>
+        </div>
+        <h3 style="margin-top:18px;">Importar da planilha</h3>
+        <p class="helper-text">Envie o arquivo .json gerado pela função <strong>exportarParaPlataforma</strong> no Apps Script. Isso <strong>substitui</strong> seu histórico aqui pelo da planilha.</p>
+        <div class="pl-conta-linha">
+          <input type="file" id="pl-arquivo" accept=".json,application/json">
+          <button type="button" class="btn btn-primary btn-small" id="pl-importar">Importar</button>
+        </div>
+        <div class="helper-text" id="pl-import-msg"></div>
+        <div id="pl-admin" style="display:none;">
+          <h3 style="margin-top:18px;">Convidar</h3>
+          <p class="helper-text">Só e-mails convidados conseguem criar conta.</p>
+          <div class="pl-conta-linha">
+            <input type="email" id="pl-convite-email" placeholder="email@exemplo.com">
+            <button type="button" class="btn btn-primary btn-small" id="pl-convidar">Convidar</button>
+          </div>
+          <div class="pl-convites" id="pl-convites"></div>
+        </div>
+      </div>`);
+    ajustes.insertBefore(card, ajustes.firstElementChild ? ajustes.firstElementChild.nextSibling : null);
+
+    document.getElementById('pl-sair').addEventListener('click', async () => {
+      await sb.auth.signOut();
+      location.reload();
+    });
+    document.getElementById('pl-importar').addEventListener('click', importarArquivo);
+
+    const { data: perfil } = await sb.from('perfis').select('is_admin').eq('id', sessao.user.id).maybeSingle();
+    if (perfil && perfil.is_admin) {
+      document.getElementById('pl-admin').style.display = '';
+      document.getElementById('pl-convidar').addEventListener('click', convidar);
+      listarConvites();
+    }
+  }
+
+  async function importarArquivo() {
+    const input = document.getElementById('pl-arquivo');
+    const saida = document.getElementById('pl-import-msg');
+    const arq = input.files && input.files[0];
+    if (!arq) { saida.textContent = 'Escolha o arquivo .json primeiro.'; return; }
+    if (!window.confirm('Isso substitui todo o seu histórico aqui pelo da planilha. Continuar?')) return;
+    saida.textContent = 'Importando…';
+    try {
+      const dados = JSON.parse(await arq.text());
+      const r = await fetch('/api/importar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (await tokenAtual()) },
+        body: JSON.stringify(dados)
+      });
+      const corpo = await r.json();
+      if (!r.ok || corpo.erro) throw new Error(corpo.erro || ('Erro ' + r.status));
+      const imp = corpo.resultado.importado || {};
+      saida.textContent = `Importado: ${imp.LOG || 0} blocos, ${imp.REVISAO_LOG || 0} revisões, ${imp.SPACED || 0} temas. Recarregando…`;
+      setTimeout(() => location.reload(), 1500);
+    } catch (e) {
+      saida.textContent = 'Falhou: ' + e.message;
+    }
+  }
+
+  async function convidar() {
+    const campo = document.getElementById('pl-convite-email');
+    const email = campo.value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { alert('E-mail inválido.'); return; }
+    const { data } = await sb.auth.getSession();
+    const { error } = await sb.from('convites').insert({ email, convidado_por: data.session.user.id });
+    if (error && !/duplicate/i.test(error.message)) { alert('Não foi possível convidar: ' + error.message); return; }
+    campo.value = '';
+    listarConvites();
+  }
+
+  async function listarConvites() {
+    const box = document.getElementById('pl-convites');
+    const { data, error } = await sb.from('convites').select('email, usado_em').order('criado_em', { ascending: false });
+    if (error) { box.textContent = error.message; return; }
+    box.innerHTML = (data || []).map(c =>
+      `<span>${escapar(c.email)} · ${c.usado_em ? 'já entrou' : 'aguardando cadastro'}</span>`).join('') || '<span>Nenhum convite ainda.</span>';
+  }
+
+  function escapar(s) {
+    return String(s || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Início
+  // ---------------------------------------------------------------------------
+  async function iniciar() {
+    const cfg = await fetch('/api/config').then(r => r.json());
+    if (!cfg.url || !cfg.anonKey) {
+      document.body.innerHTML = '<p style="padding:24px;font-family:sans-serif">Faltam SUPABASE_URL e SUPABASE_ANON_KEY nas variáveis de ambiente da Vercel.</p>';
+      return;
+    }
+    sb = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+
+    sb.auth.onAuthStateChange(async (evento, sessao) => {
+      if (evento === 'PASSWORD_RECOVERY') {
+        const nova = window.prompt('Digite a nova senha (mínimo 6 caracteres):');
+        if (nova) {
+          const { error } = await sb.auth.updateUser({ password: nova });
+          alert(error ? 'Não foi possível trocar: ' + error.message : 'Senha trocada.');
+        }
+      }
+      if (sessao && !liberado) {
+        liberado = true;
+        esconderLogin();
+        liberar();
+        montarCardConta(sessao);
+      } else if (sessao) {
+        esconderLogin();
+      }
+      if (evento === 'SIGNED_OUT') location.reload();
+    });
+
+    const { data } = await sb.auth.getSession();
+    if (!data.session) mostrarLogin();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => { montarLogin(); iniciar(); });
+  } else {
+    montarLogin();
+    iniciar();
+  }
+})();

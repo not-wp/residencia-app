@@ -1,0 +1,331 @@
+-- =============================================================================
+-- Residência — schema da plataforma (Supabase / Postgres)
+-- Versão fechada: cadastro só por convite, cada usuário vê só os próprios dados.
+--
+-- Cada tabela espelha uma aba da planilha (mesmas colunas, nomes em snake_case),
+-- mais `id` e `user_id`. Assim o Code.gs roda quase sem mudança no servidor:
+-- uma camada fina simula SpreadsheetApp/PropertiesService em cima destas tabelas.
+--
+-- Rodar inteiro no SQL Editor do Supabase (é idempotente: pode rodar de novo).
+-- =============================================================================
+
+create extension if not exists pgcrypto;
+
+-- -----------------------------------------------------------------------------
+-- Perfis e convites
+-- -----------------------------------------------------------------------------
+create table if not exists public.perfis (
+  id            uuid primary key references auth.users(id) on delete cascade,
+  email         text not null,
+  nome          text,
+  is_admin      boolean not null default false,
+  criado_em     timestamptz not null default now()
+);
+
+create table if not exists public.convites (
+  email         text primary key check (email = lower(email)),
+  convidado_por uuid references auth.users(id) on delete set null,
+  criado_em     timestamptz not null default now(),
+  usado_em      timestamptz
+);
+
+-- Bloqueia qualquer cadastro cujo e-mail não esteja em `convites`.
+create or replace function public.checar_convite()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not exists (select 1 from public.convites c where c.email = lower(new.email)) then
+    raise exception 'Cadastro só por convite.' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+-- Depois do cadastro: cria o perfil, marca o convite como usado e grava os
+-- SETTINGS padrão (a camada do servidor completa o que faltar no 1º acesso).
+create or replace function public.novo_usuario()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.perfis (id, email, nome)
+  values (new.id, lower(new.email), coalesce(new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1)))
+  on conflict (id) do nothing;
+
+  update public.convites set usado_em = now()
+   where email = lower(new.email) and usado_em is null;
+
+  insert into public.settings (user_id, valores) values (new.id, '{}'::jsonb)
+  on conflict (user_id) do nothing;
+  return new;
+end;
+$$;
+
+-- -----------------------------------------------------------------------------
+-- Abas da planilha
+-- -----------------------------------------------------------------------------
+
+-- LOG: blocos de questões (novos e espelhos de revisão)
+create table if not exists public.log_blocos (
+  id               uuid primary key default gen_random_uuid(),
+  user_id          uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  data             date not null,
+  area             text not null,
+  subarea          text not null,
+  total            integer not null check (total >= 0),
+  acertos          integer not null check (acertos >= 0),
+  tempo_medio_seg  numeric,
+  dif_percebida    numeric,
+  flags            text,
+  obs              text,
+  uid              text,
+  ordem            bigint generated always as identity,
+  check (acertos <= total)
+);
+create index if not exists log_blocos_user_data on public.log_blocos (user_id, data);
+create index if not exists log_blocos_user_alvo on public.log_blocos (user_id, area, subarea);
+
+-- STATS: agregado por subárea (derivado do LOG)
+create table if not exists public.stats (
+  id            uuid primary key default gen_random_uuid(),
+  user_id       uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  area          text not null,
+  subarea       text not null,
+  total_blocos  integer,
+  questoes      integer,
+  acertos       integer,
+  acerto_vida   numeric,
+  acerto_28d    numeric,
+  acerto_7d     numeric,
+  tempo_medio   numeric,
+  flags_28d     numeric,
+  dif_media     numeric,
+  ultima_data   date,
+  ordem         bigint generated always as identity
+);
+create index if not exists stats_user on public.stats (user_id, area, subarea);
+
+-- SPACED: estado de agendamento por alvo (AREA::subarea)
+create table if not exists public.spaced (
+  id                 uuid primary key default gen_random_uuid(),
+  user_id            uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  alvo               text not null,
+  ultima_revisao     date,
+  estabilidade       numeric,
+  dificuldade_media  numeric,
+  proxima_revisao    date,
+  lapses             integer,
+  prioridade         numeric,
+  hidden             boolean not null default false,
+  hidden_since       date,
+  ordem              bigint generated always as identity
+);
+create index if not exists spaced_user_alvo on public.spaced (user_id, alvo);
+
+-- REVER_HOJE: fila do dia
+create table if not exists public.rever_hoje (
+  id               uuid primary key default gen_random_uuid(),
+  user_id          uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  alvo             text not null,
+  prioridade       numeric,
+  proxima_revisao  date,
+  estabilidade     numeric,
+  feito            boolean not null default false,
+  ordem            bigint generated always as identity
+);
+create index if not exists rever_hoje_user on public.rever_hoje (user_id);
+
+-- MODEL: parâmetros do modelo por alvo
+create table if not exists public.model (
+  id                  uuid primary key default gen_random_uuid(),
+  user_id             uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  alvo                text not null,
+  theta0              numeric,
+  theta1              numeric,
+  theta2              numeric,
+  s_atual             numeric,
+  ultima_atualizacao  timestamptz,
+  sigma               numeric,
+  n_eff               numeric,
+  weibull_k           numeric,
+  hidden              boolean not null default false,
+  hidden_since        date,
+  ordem               bigint generated always as identity
+);
+create index if not exists model_user_alvo on public.model (user_id, alvo);
+
+-- REVISAO_LOG: cada revisão registrada
+create table if not exists public.revisao_log (
+  id             uuid primary key default gen_random_uuid(),
+  user_id        uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  data           date not null,
+  alvo           text not null,
+  t_dias         numeric,
+  meta_usada     numeric,
+  p_prev         numeric,
+  acertou        smallint,
+  tempo_seg      numeric,
+  dif_percebida  numeric,
+  flags          text,
+  obs            text,
+  total          integer,
+  acertos        integer,
+  tipo           text not null default 'questoes' check (tipo in ('questoes', 'rememoracao_ativa')),
+  ordem          bigint generated always as identity
+);
+create index if not exists revisao_log_user_data on public.revisao_log (user_id, data);
+create index if not exists revisao_log_user_alvo on public.revisao_log (user_id, alvo);
+
+-- REST_DAYS: folgas
+create table if not exists public.rest_days (
+  id       uuid primary key default gen_random_uuid(),
+  user_id  uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  date     date not null,
+  note     text,
+  ordem    bigint generated always as identity,
+  unique (user_id, date)
+);
+
+-- FRASES: frases da noite (uma linha por dia + tema)
+create table if not exists public.frases (
+  id             uuid primary key default gen_random_uuid(),
+  user_id        uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  data           date not null,
+  alvo           text not null,
+  texto          text not null,
+  atualizado_em  timestamptz not null default now(),
+  ordem          bigint generated always as identity,
+  unique (user_id, data, alvo)
+);
+
+-- SIMULADOS: uma linha por (simulado, grande área) — igual à aba
+create table if not exists public.simulados (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  sim_id      text not null,
+  data        date not null,
+  nome        text,
+  banca       text,
+  area        text not null,
+  questoes    integer not null check (questoes > 0),
+  acertos     integer not null check (acertos >= 0),
+  tempo_min   numeric,
+  obs         text,
+  criado_em   timestamptz not null default now(),
+  ordem       bigint generated always as identity,
+  check (acertos <= questoes)
+);
+create index if not exists simulados_user on public.simulados (user_id, sim_id);
+
+-- EXAM_CONFIG
+create table if not exists public.exam_config (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  area        text not null,
+  peso        numeric,
+  data_prova  date,
+  ordem       bigint generated always as identity
+);
+
+-- SETTINGS: uma linha por usuário; as ~45 chaves ficam num jsonb
+-- (o servidor completa com DEFAULT_SETTINGS o que estiver faltando).
+create table if not exists public.settings (
+  user_id     uuid primary key default auth.uid() references auth.users(id) on delete cascade,
+  valores     jsonb not null default '{}'::jsonb,
+  atualizado  timestamptz not null default now()
+);
+
+-- PropertiesService: RLS_<alvo>, WEIBULL_SHAPE_<area>, AREA_CORES,
+-- USER_DISPLAY_NAME, REST_WEEKDAYS… — chave/valor por usuário.
+create table if not exists public.props (
+  user_id  uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  chave    text not null,
+  valor    text not null,
+  primary key (user_id, chave)
+);
+
+-- Calibrador
+create table if not exists public.calibracao_hist (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  data        timestamptz not null default now(),
+  tipo        text,
+  parametro   text,
+  atual       text,
+  sugerido    text,
+  confianca   text,
+  porque      text,
+  ordem       bigint generated always as identity
+);
+create index if not exists calibracao_hist_user on public.calibracao_hist (user_id, data);
+
+create table if not exists public.calibracao_relatorio (
+  user_id    uuid primary key default auth.uid() references auth.users(id) on delete cascade,
+  gerado_em  timestamptz not null default now(),
+  conteudo   jsonb not null default '[]'::jsonb
+);
+
+-- -----------------------------------------------------------------------------
+-- Gatilhos em auth.users (criados depois das tabelas que eles usam)
+-- -----------------------------------------------------------------------------
+drop trigger if exists antes_cadastro_checar_convite on auth.users;
+create trigger antes_cadastro_checar_convite
+  before insert on auth.users
+  for each row execute function public.checar_convite();
+
+drop trigger if exists depois_cadastro_novo_usuario on auth.users;
+create trigger depois_cadastro_novo_usuario
+  after insert on auth.users
+  for each row execute function public.novo_usuario();
+
+-- -----------------------------------------------------------------------------
+-- Segurança por linha (RLS): cada um só enxerga e altera o que é seu
+-- -----------------------------------------------------------------------------
+create or replace function public.eh_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce((select is_admin from public.perfis where id = auth.uid()), false);
+$$;
+
+do $$
+declare
+  t text;
+begin
+  foreach t in array array[
+    'log_blocos', 'stats', 'spaced', 'rever_hoje', 'model', 'revisao_log',
+    'rest_days', 'frases', 'simulados', 'exam_config', 'settings', 'props',
+    'calibracao_hist', 'calibracao_relatorio'
+  ] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists dono on public.%I', t);
+    execute format(
+      'create policy dono on public.%I for all to authenticated
+         using (user_id = auth.uid()) with check (user_id = auth.uid())', t);
+  end loop;
+end;
+$$;
+
+alter table public.perfis enable row level security;
+drop policy if exists perfil_proprio on public.perfis;
+create policy perfil_proprio on public.perfis for select to authenticated
+  using (id = auth.uid() or public.eh_admin());
+drop policy if exists perfil_editar_nome on public.perfis;
+create policy perfil_editar_nome on public.perfis for update to authenticated
+  using (id = auth.uid()) with check (id = auth.uid());
+-- is_admin não pode ser alterado pelo próprio usuário:
+revoke update on public.perfis from authenticated;
+grant update (nome) on public.perfis to authenticated;
+
+alter table public.convites enable row level security;
+drop policy if exists convites_admin on public.convites;
+create policy convites_admin on public.convites for all to authenticated
+  using (public.eh_admin()) with check (public.eh_admin());

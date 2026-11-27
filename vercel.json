@@ -1,0 +1,7 @@
+{
+  "regions": ["gru1"],
+  "functions": {
+    "api/rpc.js": { "maxDuration": 60, "memory": 1024, "includeFiles": "{gas/**,lib/**}" },
+    "api/importar.js": { "maxDuration": 60, "memory": 1024, "includeFiles": "{gas/**,lib/**}" }
+  }
+}
