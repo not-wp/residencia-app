@@ -3037,6 +3037,9 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
 .video-cab h3{ color: #fff; margin: 2px 0 0; }
 .video-cab .btn-icon{ color: #fff; border-color: rgba(255,255,255,.25); background: transparent; }
 .video-modal video{ display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+.video-abas{ display: flex; gap: 6px; padding: 0 14px 10px; flex-wrap: wrap; }
+.video-abas button{ border: 1px solid rgba(255,255,255,.22); background: transparent; color: #C7D2FE; font: inherit; font-size: .8rem; font-weight: 700; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+.video-abas button.ativa{ background: #fff; color: #1E1B4B; border-color: #fff; }
 .video-dica{ display: none; margin: 0; padding: 10px 18px 12px; font-size: .8rem; color: #C7D2FE; }
 @media (max-width: 640px){ .video-dica{ display: block; } }
 .video-link{ display: flex; align-items: center; gap: 12px; width: 100%; margin: 12px 0 2px; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--line); background: transparent; color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
@@ -3044,6 +3047,8 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
 .video-link-play{ flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, #4F46E5, #8B5CF6); color: #fff; font-size: .8rem; }
 .video-link strong{ display: block; font-size: .88rem; }
 .video-link small{ display: block; color: var(--muted, #6B6890); font-size: .76rem; }
+.hero-video-link{ display: block; margin: 6px 0 2px; padding: 0; border: 0; background: none; color: rgba(255,255,255,.92); font: inherit; font-size: .8rem; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-align: left; }
+.hero-video-link:hover{ color: #fff; }
 .tour-video{ display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--accent); font: inherit; font-size: .82rem; font-weight: 700; cursor: pointer; }
 .tour-video:hover{ border-color: var(--accent); }
 .tour-fundo{ position: fixed; inset: 0; z-index: 19000; pointer-events: auto; }
@@ -3288,6 +3293,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
             <button id="btnRevisoesGerar" class="btn btn-primary btn-hero">Gerar lista</button>
           </div>
           <p class="hero-cta-hint">Pondera quantas questões sugerir em cada alvo.</p>
+          <button type="button" class="hero-video-link" onclick="abrirVideoTutorial('revisoes')">▶ Vídeo: como fazer suas revisões</button>
           <button type="button" class="hero-folga-btn" id="btnFolgaHoje" onclick="alternarFolgaHoje()">🌴 Tirar folga hoje</button>
         </div>
       </section>
@@ -3391,7 +3397,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
             </button>
 
             <div id="lancarBlocoHojeWrap" class="is-hidden">
-              <button type="button" class="video-link" onclick="abrirVideoTutorial()">
+              <button type="button" class="video-link" onclick="abrirVideoTutorial('tema')">
                 <span class="video-link-play">▶</span>
                 <span><strong>Como abrir um tema novo</strong><small>Vídeo de 2 min: aula rápida → questões → lançar o bloco</small></span>
               </button>
@@ -4138,10 +4144,11 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
       <div class="card">
         <span class="eyebrow">Ajuda</span>
         <h2>Tutorial</h2>
-        <p class="helper-text">Um tour de 1 minuto pelas partes principais do app, guiado pela Sina, e um vídeo de 2 minutos sobre como abrir um tema novo.</p>
+        <p class="helper-text">Um tour de 1 minuto pelas partes principais do app, guiado pela Sina, e dois vídeos de 2 minutos: como abrir um tema novo e como fazer suas revisões.</p>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
           <button class="btn btn-secondary" onclick="Tutorial.abrir()">Ver tutorial</button>
-          <button class="btn btn-secondary" onclick="abrirVideoTutorial()">▶ Vídeo: como abrir um tema</button>
+          <button class="btn btn-secondary" onclick="abrirVideoTutorial('tema')">▶ Vídeo: como abrir um tema</button>
+          <button class="btn btn-secondary" onclick="abrirVideoTutorial('revisoes')">▶ Vídeo: como fazer suas revisões</button>
         </div>
       </div>
       </section>
@@ -4781,9 +4788,11 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
         <div><span class="eyebrow">Tutorial em vídeo</span><h3 id="videoTutorialTitulo">Como abrir um tema novo</h3></div>
         <button class="btn-icon" onclick="fecharVideoTutorial()" aria-label="Fechar">✕</button>
       </div>
-      <video id="videoTutorial" controls playsinline preload="none" poster="/videos/como-abrir-tema-capa.jpg">
-        <source src="/videos/como-abrir-tema.mp4" type="video/mp4">
-      </video>
+      <div class="video-abas" role="tablist">
+        <button type="button" role="tab" data-video="tema" onclick="abrirVideoTutorial('tema')">1 · Abrir um tema novo</button>
+        <button type="button" role="tab" data-video="revisoes" onclick="abrirVideoTutorial('revisoes')">2 · Fazer suas revisões</button>
+      </div>
+      <video id="videoTutorial" controls playsinline preload="none" poster="/videos/como-abrir-tema-capa.jpg" src="/videos/como-abrir-tema.mp4"></video>
       <p class="video-dica">Dica: gire o celular e use a tela cheia para ler melhor.</p>
     </div>
   </div>
@@ -10596,7 +10605,8 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
           video: true },
         { pagina: 'sessaoHoje', alvo: '#flowStepHojeFila',
           titulo: '2. Todo dia, comece por aqui',
-          texto: 'Este é o resumo do dia: quantas revisões estão esperando, quantas questões você já fez e o acerto de hoje. Escolha <b>quantas questões quer fazer</b> e clique em <b>Gerar lista</b>.' },
+          texto: 'Este é o resumo do dia: quantas revisões estão esperando, quantas questões você já fez e o acerto de hoje. Escolha <b>quantas questões quer fazer</b> e clique em <b>Gerar lista</b>.',
+          video: 'revisoes' },
         { pagina: 'sessaoHoje', alvo: '#queueCard',
           titulo: '3. A sua lista do dia',
           texto: 'Cada linha é um tema que precisa de revisão hoje, já com o <b>número de questões sugerido</b>. Os mais urgentes vêm primeiro. Faça as questões no banco que você já usa e clique em <b>Concluir</b>.' },
@@ -10627,7 +10637,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
           titulo: 'Eu fico aqui no canto',
           texto: 'Vou te dando dicas conforme você estuda. Se eu atrapalhar, dá para me esconder em Ajustes → Aparência.' },
         { titulo: 'Agora é com você!',
-          texto: 'Vou tirar os dados de exemplo e voltar para a sua conta. O primeiro passo é lançar o primeiro tema que você estudou. Quanto mais você lança, melhor eu fico em prever o que você vai esquecer.<br><br>O vídeo <b>Como abrir um tema novo</b> fica dentro de <b>Lançar bloco novo</b>, para quando quiser rever o método.',
+          texto: 'Vou tirar os dados de exemplo e voltar para a sua conta. O primeiro passo é lançar o primeiro tema que você estudou. Quanto mais você lança, melhor eu fico em prever o que você vai esquecer.<br><br>Os vídeos <b>Como abrir um tema novo</b> e <b>Como fazer suas revisões</b> ficam em <b>Lançar bloco novo</b>, no topo da Sessão de Hoje e em Ajustes → Perfil.',
           video: true,
           fim: true }
       ];
@@ -10763,7 +10773,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
         els.card.innerHTML = `
           <div class="tour-cab">${AVATAR}<h3>${p.titulo}</h3></div>
           <p class="tour-texto">${p.texto}</p>
-          ${p.video ? '<button type="button" class="tour-video" data-acao="video">▶ Ver o vídeo: como abrir um tema (2 min)</button>' : ''}
+          ${p.video ? `<button type="button" class="tour-video" data-acao="video">${p.video === 'revisoes' ? '▶ Ver o vídeo: como fazer suas revisões (2 min)' : '▶ Ver o vídeo: como abrir um tema (2 min)'}</button>` : ''}
           ${p.ciencia ? `<div class="tour-ciencia"><strong>🔬 Por que funciona</strong>${p.ciencia}</div>` : ''}
           <div class="tour-rodape">
             <div class="tour-pontos">${pontos}</div>
@@ -10775,7 +10785,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
           const a = b.getAttribute('data-acao');
           if (a === 'proximo') ir(1);
           else if (a === 'voltar') ir(-1);
-          else if (a === 'video') abrirVideoTutorial();
+          else if (a === 'video') abrirVideoTutorial(p.video === 'revisoes' ? 'revisoes' : 'tema');
           else if (a === 'pular') fechar();
           else if (a === 'comecar') { fechar(); comecarPrimeiroTema(); }
         }));
@@ -11321,11 +11331,20 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
       return nomes;
     }
 
-    // Vídeo "Como abrir um tema novo" (fica acima do tour, que continua aberto por trás)
-    function abrirVideoTutorial() {
+    // Vídeos tutoriais (ficam acima do tour, que continua aberto por trás)
+    const VIDEOS_TUTORIAL = {
+      tema: { titulo: 'Como abrir um tema novo', src: '/videos/como-abrir-tema.mp4', capa: '/videos/como-abrir-tema-capa.jpg' },
+      revisoes: { titulo: 'Como fazer suas revisões', src: '/videos/como-fazer-revisoes.mp4', capa: '/videos/como-fazer-revisoes-capa.jpg' }
+    };
+    function abrirVideoTutorial(qual) {
       const ov = document.getElementById('videoTutorialOverlay');
       const v = document.getElementById('videoTutorial');
       if (!ov || !v) return;
+      const chave = VIDEOS_TUTORIAL[qual] ? qual : 'tema';
+      const info = VIDEOS_TUTORIAL[chave];
+      document.getElementById('videoTutorialTitulo').textContent = info.titulo;
+      ov.querySelectorAll('.video-abas button').forEach(b => b.classList.toggle('ativa', b.getAttribute('data-video') === chave));
+      if (!v.getAttribute('src') || v.getAttribute('src') !== info.src) { v.setAttribute('poster', info.capa); v.setAttribute('src', info.src); v.load(); }
       ov.classList.add('active');
       try { v.currentTime = 0; } catch (e) {}
       const p = v.play();
