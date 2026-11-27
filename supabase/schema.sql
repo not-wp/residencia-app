@@ -344,3 +344,14 @@ grant select, insert, update, delete on
 grant select on public.perfis to authenticated;
 grant update (nome) on public.perfis to authenticated;
 grant execute on function public.eh_admin() to authenticated;
+
+-- Calibrador semanal (api/calibrar-semanal.js): roda no servidor com a chave de
+-- serviço, que ignora o RLS; o código filtra tudo por user_id.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on
+  public.log_blocos, public.stats, public.spaced, public.rever_hoje, public.model,
+  public.revisao_log, public.rest_days, public.frases, public.simulados,
+  public.exam_config, public.settings, public.props,
+  public.calibracao_hist, public.calibracao_relatorio
+  to service_role;
+grant select on public.perfis to service_role;

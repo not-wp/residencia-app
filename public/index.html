@@ -3004,6 +3004,23 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
 .seg-opcoes{ display: inline-flex; gap: 6px; padding: 5px; background: var(--surface-alt); border: 1px solid var(--line); border-radius: 12px; margin-top: 10px; }
 .seg-opcoes button{ border: 0; background: none; padding: 8px 18px; border-radius: 9px; font: inherit; font-weight: 700; color: var(--ink-soft); cursor: pointer; }
 .seg-opcoes button.ativa{ background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+.calib-resumo{ display:flex; flex-wrap:wrap; gap:8px; margin: 6px 0 14px; }
+.calib-pill{ display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:999px; background: var(--surface-alt); border:1px solid var(--line); font-size:.82rem; font-weight:700; color: var(--ink-soft); }
+.calib-pill b{ color: var(--ink); }
+.calib-item{ border:1px solid var(--line); border-radius:14px; padding:12px 14px; margin-top:10px; background: var(--surface); }
+.calib-item.acao{ border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
+.calib-item.aplicada{ opacity:.75; }
+.calib-topo{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.calib-titulo{ font-weight:800; font-size:.92rem; color: var(--ink); }
+.calib-valor{ font-weight:700; font-size:.88rem; color: var(--ink-soft); }
+.calib-valor b{ color: var(--accent); }
+.calib-conf{ margin-left:auto; font-size:.72rem; font-weight:800; letter-spacing:.04em; text-transform:uppercase; padding:3px 8px; border-radius:999px; background: var(--surface-alt); color: var(--ink-soft); }
+.calib-conf.alta{ background:#DCFCE7; color:#166534; } .calib-conf.media{ background:#FEF3C7; color:#92400E; }
+.calib-item details{ margin-top:6px; } .calib-item summary{ cursor:pointer; font-size:.8rem; font-weight:700; color: var(--ink-soft); }
+.calib-item details p{ margin:6px 0 0; font-size:.82rem; line-height:1.5; color: var(--ink-soft); }
+.calib-item .btn{ margin-top:10px; }
+.calib-acoes{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:14px; }
+.ajustes-abas button.tem-novidade::after{ content:''; display:inline-block; width:7px; height:7px; margin-left:6px; border-radius:50%; background: var(--accent); vertical-align: middle; }
 .aviso-avancado{ border: 1px dashed var(--line-strong, var(--line)); background: var(--surface-alt); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; font-size: .88rem; color: var(--ink-soft); }
 .aviso-avancado strong{ color: var(--ink); margin-right: 4px; }
 .ajustes-dobra{ margin-top: 8px; }
@@ -4288,6 +4305,18 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
       <div class="aviso-avancado">
         <strong>Área para quem quer mexer no motor.</strong>
         Nada aqui é necessário para usar o app. Se algo ficar estranho, use “Restaurar padrões”.
+      </div>
+
+      <div class="card" id="calibCard">
+        <span class="eyebrow">Ajuste automático</span>
+        <h2>Calibração semanal</h2>
+        <p class="helper-text">Uma vez por semana eu confiro se as suas revisões estão batendo a meta e, se der para melhorar, sugiro um ajuste aqui. Nada muda sem você clicar em Aplicar.</p>
+        <div id="calibResumo" class="calib-resumo"><span class="helper-text">Carregando…</span></div>
+        <div id="calibSugestoes"></div>
+        <div class="calib-acoes">
+          <button type="button" class="btn btn-secondary" id="calibRodarBtn" onclick="calibRodarAgora()">Analisar agora</button>
+          <span class="helper-text" id="calibData"></span>
+        </div>
       </div>
 
       <div class="card">
@@ -10800,6 +10829,114 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
     })();
 
     // =====================================================================
+    // CALIBRAÇÃO SEMANAL (Ajustes → Avançado). O servidor roda calibrarAgora
+    // uma vez por semana; aqui só mostramos o resumo e aplicamos o que a
+    // pessoa escolher (calibrarAplicar valida, salva e reagenda).
+    // =====================================================================
+    const CALIB_ROTULOS = {
+      retentionTarget: 'Meta de retenção', Imin: 'Intervalo mínimo', Imax: 'Intervalo máximo',
+      growthProbeMax: 'Quanto um intervalo pode crescer de uma vez', useGrowthProbe: 'Sonda de crescimento',
+      reviewDailyQuestions: 'Questões de revisão por dia', '(modelo)': 'Previsão de memória', '—': 'Dados'
+    };
+    let calibUltimo = null;
+    function calibFmt(param, v) {
+      const n = parseFloat(String(v).replace(',', '.'));
+      if (!isFinite(n)) return String(v);
+      if (param === 'retentionTarget') return Math.round(n * 100) + '%';
+      if (param === 'Imin' || param === 'Imax') return Math.round(n) + (Math.round(n) === 1 ? ' dia' : ' dias');
+      if (param === 'growthProbeMax') return n.toFixed(2).replace(/0$/, '').replace('.', ',') + '×';
+      return String(Math.round(n * 100) / 100).replace('.', ',');
+    }
+    function calibPct(x) { return isFinite(x) && x !== null ? (x * 100).toFixed(1).replace('.', ',') + '%' : '—'; }
+    function calibTemNovidade(r) {
+      return !!(r && Array.isArray(r.sugestoes) && r.sugestoes.some(x => x.acionavel && !x.aplicada && x.confianca !== 'baixa'));
+    }
+    function calibMarcarAba(r) {
+      const b = document.querySelector('.ajustes-abas button[data-aba="avancado"]');
+      if (b) b.classList.toggle('tem-novidade', calibTemNovidade(r));
+    }
+    function carregarCalibracao() {
+      google.script.run
+        .withSuccessHandler(function(r) { calibUltimo = r || null; renderCalibracao(calibUltimo); })
+        .withFailureHandler(function() {
+          const el = document.getElementById('calibResumo');
+          if (el) el.innerHTML = '<span class="helper-text">Não consegui carregar a calibração agora.</span>';
+        })
+        .calibrarRelatorio();
+    }
+    function renderCalibracao(r) {
+      const resumo = document.getElementById('calibResumo');
+      const lista = document.getElementById('calibSugestoes');
+      const data = document.getElementById('calibData');
+      if (!resumo || !lista) return;
+      calibMarcarAba(r);
+      if (!r) {
+        resumo.innerHTML = '<span class="helper-text">Ainda não rodou para a sua conta. A primeira análise sai sozinha nos próximos dias, ou clique em <b>Analisar agora</b>.</span>';
+        lista.innerHTML = '';
+        if (data) data.textContent = '';
+        return;
+      }
+      resumo.innerHTML =
+        `<span class="calib-pill">Acerto <b>${calibPct(r.acerto)}</b></span>` +
+        `<span class="calib-pill">Meta <b>${calibPct(r.meta)}</b></span>` +
+        `<span class="calib-pill"><b>${r.revisoes || 0}</b> revisões em ${r.janelaDias || 180} dias</span>`;
+      const ordem = (r.sugestoes || []).slice().sort((a, b) => (b.acionavel && !b.aplicada) - (a.acionavel && !a.aplicada));
+      lista.innerHTML = ordem.map((x, i) => {
+        const rotulo = CALIB_ROTULOS[x.parametro] || x.parametro;
+        const conf = x.confianca === 'média' ? 'media' : (x.confianca || '');
+        const muda = x.acionavel && String(x.atual) !== String(x.sugerido);
+        const valor = x.parametro === '(modelo)' || x.parametro === '—' ? ''
+          : (muda ? `${calibFmt(x.parametro, x.atual)} → <b>${calibFmt(x.parametro, x.sugerido)}</b>` : `manter em ${calibFmt(x.parametro, x.atual)}`);
+        const classe = x.aplicada ? 'aplicada' : (muda ? 'acao' : '');
+        const botao = x.aplicada ? '<span class="calib-valor">✓ Aplicado</span>'
+          : (muda ? `<button type="button" class="btn btn-primary btn-small" data-calib-i="${i}">Aplicar</button>` : '');
+        return `<div class="calib-item ${classe}">
+          <div class="calib-topo"><span class="calib-titulo">${escapeHtmlPplx(rotulo)}</span><span class="calib-valor">${valor}</span>
+            <span class="calib-conf ${conf}">confiança ${escapeHtmlPplx(x.confianca || '—')}</span></div>
+          <details><summary>Por quê</summary><p>${escapeHtmlPplx(x.porque || '')}</p></details>
+          ${botao}
+        </div>`;
+      }).join('');
+      lista.querySelectorAll('[data-calib-i]').forEach(b => b.addEventListener('click', () => calibAplicar(ordem[+b.getAttribute('data-calib-i')], b)));
+      if (data && r.geradoEm) {
+        const d = new Date(r.geradoEm);
+        data.textContent = 'Última análise: ' + d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      }
+    }
+    function calibAplicar(x, botao) {
+      if (!x) return;
+      if (window.SinaDemo && SinaDemo.ativo) { toast('No modo de exemplo nada é salvo.', 'info'); return; }
+      if (botao) { botao.disabled = true; botao.textContent = 'Aplicando…'; }
+      google.script.run
+        .withSuccessHandler(function(r) {
+          const rotulo = CALIB_ROTULOS[x.parametro] || x.parametro;
+          toast(`${rotulo}: ${calibFmt(x.parametro, r.antigo)} → ${calibFmt(x.parametro, r.novo)}.` + (r.reagendado ? ' Revisões reagendadas.' : ''), 'success');
+          carregarCalibracao();
+          try { if (typeof loadAjustes === 'function') loadAjustes(); } catch (e) {}
+          try { if (typeof gerarFilaHoje === 'function') gerarFilaHoje({ silent: true }); } catch (e) {}
+        })
+        .withFailureHandler(function(err) {
+          toast('Não consegui aplicar: ' + (err && err.message ? err.message : err), 'error');
+          if (botao) { botao.disabled = false; botao.textContent = 'Aplicar'; }
+        })
+        .calibrarAplicar(x.parametro, x.sugerido);
+    }
+    function calibRodarAgora() {
+      const b = document.getElementById('calibRodarBtn');
+      if (b) { b.disabled = true; b.textContent = 'Analisando…'; }
+      google.script.run
+        .withSuccessHandler(function() {
+          if (b) { b.disabled = false; b.textContent = 'Analisar agora'; }
+          carregarCalibracao();
+        })
+        .withFailureHandler(function(err) {
+          if (b) { b.disabled = false; b.textContent = 'Analisar agora'; }
+          toast('Não consegui analisar: ' + (err && err.message ? err.message : err), 'error');
+        })
+        .calibrarAgora();
+    }
+
+    // =====================================================================
     // AJUSTES — abas e controles simples
     // =====================================================================
     const RET_PRESETS = [0.75, 0.85, 0.90, 0.95];
@@ -12108,6 +12245,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
       try { carregarEstrutura(); } catch (e) { console.warn('estrutura:', e); }
       try { renderCoresAreas(); } catch (e) { console.warn('cores:', e); }
       try { iniciarAbasAjustes(); } catch (e) { console.warn('abas ajustes:', e); }
+      try { carregarCalibracao(); } catch (e) { console.warn('calibração:', e); }
       setLoading(true);
       google.script.run
         .withSuccessHandler(function(settings) {

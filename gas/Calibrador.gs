@@ -14,6 +14,10 @@
  *   3. (opcional) calibrarInstalarSemanal() → roda sozinho toda segunda 7h.
  *      calibrarRemoverSemanal() desfaz.
  *
+ * NA PLATAFORMA (Sina): roda sozinho toda segunda (api/calibrar-semanal.js),
+ * guarda um resumo em PropertiesService ('CALIB_ULTIMO') e o app mostra as
+ * sugestões em Ajustes → Avançado, com botão "Aplicar" (calibrarAplicar).
+ *
  * REGRAS DE CONVIVÊNCIA com o Code.gs (mesmo escopo global):
  *   - nenhum const/let/var no topo do arquivo;
  *   - funções internas terminam com "_" (ficam privadas: não aparecem no menu
@@ -62,6 +66,7 @@ function calibrarAgora() {
 
   calibEscreverRelatorio_(ss, ctx, resultado, sugestoes);
   calibRegistrarHistorico_(ss, ctx, sugestoes);
+  calibSalvarResumo_(ctx, resultado, sugestoes);
 
   const acionaveis = sugestoes.filter(function (s) { return s.acionavel; }).length;
   const msg = acionaveis
@@ -123,6 +128,57 @@ function calibrarAplicarMarcadas() {
   return aplicadas;
 }
 
+/** Último resumo salvo por calibrarAgora() (para o app). null se nunca rodou. */
+function calibrarRelatorio() {
+  const raw = PropertiesService.getScriptProperties().getProperty('CALIB_ULTIMO');
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch (e) { return null; }
+}
+
+/**
+ * Aplica UMA sugestão (chamado pelo botão "Aplicar" do app). Passa pelos mesmos
+ * limites do calibrador e pela validação do apiSaveSettings, registra no
+ * histórico e reagenda tudo com os valores novos (apiRecompute).
+ */
+function calibrarAplicar(parametro, valor) {
+  const chave = String(parametro || '').trim();
+  const lim = calibLimites_()[chave];
+  if (!lim) throw new Error('Esse parâmetro não é ajustável pelo calibrador: ' + chave);
+  let novo = calibNum_(valor);
+  if (!isFinite(novo)) throw new Error('Valor inválido para ' + chave + ': ' + valor);
+  novo = Math.max(lim.min, Math.min(lim.max, novo));
+  if (lim.inteiro) novo = Math.round(novo);
+
+  const settings = apiGetSettings();
+  const antigo = settings[chave];
+  settings[chave] = novo;
+  const salvo = apiSaveSettings(settings);
+  if (salvo && salvo.ok === false) throw new Error(salvo.error || 'Não consegui salvar o ajuste.');
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const hist = calibAba_(ss, 'CALIBRACAO_HIST', ['data', 'tipo', 'parametro', 'atual', 'sugerido', 'confianca', 'porque']);
+  hist.appendRow([new Date(), 'APLICADO', chave, antigo, novo, '', 'aplicado pelo app']);
+
+  const props = PropertiesService.getScriptProperties();
+  const resumo = calibrarRelatorio();
+  if (resumo && Array.isArray(resumo.sugestoes)) {
+    resumo.sugestoes.forEach(function (x) {
+      if (x.parametro !== chave) return;
+      if (x.acionavel && String(x.sugerido) === String(novo)) { x.aplicada = true; x.aplicadaEm = new Date().toISOString(); }
+      else if (!x.acionavel) { x.atual = novo; x.sugerido = novo; }
+    });
+    if (resumo.atuais) resumo.atuais[chave] = novo;
+    props.setProperty('CALIB_ULTIMO', JSON.stringify(resumo));
+  }
+
+  let reagendado = false;
+  if (typeof apiRecompute === 'function') {
+    const r = apiRecompute();
+    reagendado = !(r && r.ok === false);
+  }
+  return { ok: true, parametro: chave, antigo: antigo, novo: novo, reagendado: reagendado };
+}
+
 function calibrarInstalarSemanal() {
   calibrarRemoverSemanal();
   ScriptApp.newTrigger('calibrarAgora').timeBased()
@@ -177,7 +233,8 @@ function calibDefaults_() {
 // ---------------------------------------------------------------------------
 
 function calibHoje_() {
-  const d = new Date();
+  // mesmo "hoje" do app: o dia de estudo vira às 4h (agoraEstudo_ no Code.gs)
+  const d = typeof agoraEstudo_ === 'function' ? agoraEstudo_() : new Date();
   d.setHours(0, 0, 0, 0);
   return d;
 }
@@ -238,24 +295,32 @@ function calibLerRevisoes_(ss, cfg) {
   const limite = calibHoje_();
   limite.setDate(limite.getDate() - cfg.janelaDias);
   const out = [];
-  dados.forEach(function (l) {
-    const data = calibData_(l[iData]);
-    if (!data || data < limite) return;
+  // ordem cronológica estável, para saber o que veio antes em cada alvo
+  const ordenados = dados.map(function (l, i) { return { l: l, i: i, d: calibData_(l[iData]) }; })
+    .filter(function (x) { return x.d; })
+    .sort(function (a, b) { return (a.d - b.d) || (a.i - b.i); });
+  const ultimoFoiRem = {};
+  ordenados.forEach(function (x) {
+    const l = x.l, data = x.d;
+    const alvo = String(l[iAlvo] || '');
     const total = calibNum_(l[iTot]), acertos = calibNum_(l[iAc]), t = calibNum_(l[iT]);
-    if (!(total > 0) || !isFinite(acertos) || !isFinite(t) || t < 0) return;
     const tipo = iTipo >= 0 ? String(l[iTipo] || '').trim() : '';
     const tempo = calibNum_(l[iTempo]);
     // rememoração: ou marcada, ou o padrão sintético antigo (10 questões, 9/6/2 acertos, 300 s)
-    if (tipo === 'rememoracao_ativa') return;
-    if (!tipo && total === 10 && tempo === 300 && (acertos === 9 || acertos === 6 || acertos === 2)) return;
-    const alvo = String(l[iAlvo] || '');
+    const ehRem = tipo === 'rememoracao_ativa' ||
+      (!tipo && total === 10 && tempo === 300 && (acertos === 9 || acertos === 6 || acertos === 2));
+    const aposRememoracao = !!ultimoFoiRem[alvo];
+    ultimoFoiRem[alvo] = ehRem;
+    if (ehRem || data < limite) return;
+    if (!(total > 0) || !isFinite(acertos) || !isFinite(t) || t < 0) return;
     const meta = calibNum_(l[iMeta]);
     const p = iP >= 0 ? calibNum_(l[iP]) : NaN;
     out.push({
       data: data, alvo: alvo, area: alvo.split('::')[0] || '—', t: t,
       meta: isFinite(meta) && meta > 0 && meta < 1 ? meta : NaN,
       p: isFinite(p) && p >= 0 && p <= 1 ? p : NaN,
-      total: total, acertos: Math.max(0, Math.min(total, acertos))
+      total: total, acertos: Math.max(0, Math.min(total, acertos)),
+      aposRememoracao: aposRememoracao
     });
   });
   return out;
@@ -442,7 +507,15 @@ function calibAnaliseModelo_(ctx) {
     sxx += r.total * (r.p - pMed) * (r.p - pMed);
   });
   const g = calibAgregar_(rows, ctx.settings.retentionTarget);
+  const apos = rows.filter(function (r) { return r.aposRememoracao; });
+  let aposRem = null;
+  if (apos.length) {
+    let qa = 0, pa = 0, aa = 0;
+    apos.forEach(function (r) { qa += r.total; pa += r.p * r.total; aa += r.acertos; });
+    aposRem = { n: apos.length, pMed: pa / qa, accMed: aa / qa };
+  }
   return {
+    aposRem: aposRem,
     n: rows.length, pMed: pMed, accMed: accMed, vies: accMed - pMed, se: g.se,
     brier: brier / q, brierBase: brierBase / q,
     habilidade: brierBase > 0 ? 1 - brier / brierBase : NaN,
@@ -644,13 +717,61 @@ function calibSugerirModelo_(ctx, cal, geral, out) {
   } else {
     txt += 'Sem ajuste recomendado.';
   }
-  if (isFinite(cal.inclinacao) && cal.inclinacao < 0.3) txt += ' Inclinação baixa é esperada: com ~5–6 questões por bloco, a maior parte da variação entre blocos é sorte.';
+  if (isFinite(cal.habilidade) && cal.habilidade < 0) {
+    txt += ' Hoje a previsão erra mais do que se dissesse sempre a sua média: o "R% hoje" da fila não está separando temas fortes de fracos. ' +
+      'É um ponto do modelo de previsão, não de configuração.';
+  } else if (isFinite(cal.inclinacao) && cal.inclinacao < 0.3) {
+    txt += ' Inclinação baixa é esperada: com ~5–6 questões por bloco, a maior parte da variação entre blocos é sorte.';
+  }
+  if (cal.aposRem && cal.aposRem.n >= 3) {
+    txt += ' Logo depois de uma rememoração (' + cal.aposRem.n + ' revisões) a previsão foi ' + calibPct_(cal.aposRem.pMed) +
+      ' e o acerto real ' + calibPct_(cal.aposRem.accMed) + ': a nota da rememoração está pesando como se fosse acerto em questões.';
+  }
   out.push(calibSugestao_('(modelo)', '—', '—', sig ? 'média' : 'baixa', txt, false));
 }
 
 // ---------------------------------------------------------------------------
 // SAÍDA
 // ---------------------------------------------------------------------------
+
+/** Resumo em JSON para o app (Ajustes → Avançado). */
+function calibSalvarResumo_(ctx, res, sugestoes) {
+  const s = ctx.settings, gt = res.geral.tudo, n4 = function (x) { return isFinite(x) ? Math.round(x * 10000) / 10000 : null; };
+  const grupo = function (g, extra) {
+    const o = { n: g.n, acc: n4(g.acc), lo: n4(g.lo), hi: n4(g.hi), meta: n4(g.meta), veredito: g.veredito || null };
+    Object.keys(extra || {}).forEach(function (k) { o[k] = extra[k]; });
+    return o;
+  };
+  const anterior = calibrarRelatorio();
+  const resumo = {
+    geradoEm: new Date().toISOString(),
+    janelaDias: ctx.cfg.janelaDias,
+    revisoes: gt.n, questoes: gt.q, acerto: n4(gt.acc), ic: [n4(gt.lo), n4(gt.hi)], meta: n4(gt.meta),
+    atuais: {
+      retentionTarget: s.retentionTarget, Imin: s.Imin, Imax: s.Imax, useGrowthProbe: s.useGrowthProbe,
+      growthProbeMax: s.growthProbeMax, reviewDailyQuestions: s.reviewDailyQuestions
+    },
+    sugestoes: sugestoes.map(function (x) {
+      // continua marcada como aplicada se a mesma sugestão já foi aplicada
+      const igual = anterior && Array.isArray(anterior.sugestoes) && anterior.sugestoes.some(function (y) {
+        return y.aplicada && y.parametro === x.parametro && String(y.sugerido) === String(x.sugerido);
+      });
+      return { parametro: x.parametro, atual: x.atual, sugerido: x.sugerido, confianca: x.confianca, porque: x.porque, acionavel: x.acionavel, aplicada: !!igual && x.acionavel };
+    }),
+    faixas: res.faixas.map(function (f) { return grupo(f, { rotulo: f.rotulo }); }),
+    areas: res.areas.map(function (a) { return grupo(a, { area: a.area }); }),
+    carga: {
+      vencidas: res.carga.vencidas, revisoesDia: n4(res.carga.revisoesDia), questoesDia: n4(res.carga.questoesDia),
+      orcamento: res.carga.orcamento, feitasDia28: n4(res.carga.feitasDia28), diasAtivos28: res.carga.diasAtivos28
+    },
+    modelo: res.calibracao && res.calibracao.n >= 10 ? {
+      n: res.calibracao.n, previsto: n4(res.calibracao.pMed), real: n4(res.calibracao.accMed),
+      vies: n4(res.calibracao.vies), habilidade: n4(res.calibracao.habilidade), inclinacao: n4(res.calibracao.inclinacao)
+    } : null
+  };
+  PropertiesService.getScriptProperties().setProperty('CALIB_ULTIMO', JSON.stringify(resumo));
+  return resumo;
+}
 
 function calibAba_(ss, nome, cabecalho) {
   let sh = ss.getSheetByName(nome);
