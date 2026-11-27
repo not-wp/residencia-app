@@ -92,7 +92,10 @@
   #pl-login.oculto{display:none}
   #pl-login .pl-card{width:100%;max-width:380px;background:var(--surface,#fff);border:1px solid var(--line,#e5e0d8);
     border-radius:18px;padding:28px 26px;box-shadow:0 20px 60px rgba(0,0,0,.12);color:var(--ink,#1d2430)}
-  #pl-login h1{font-size:1.35rem;margin:0 0 4px}
+  #pl-login .pl-logo{height:46px;display:block;margin:0 0 8px -2px}
+  #pl-login .pl-logo-escuro{display:none}
+  :root[data-theme="dark"] #pl-login .pl-logo-claro{display:none}
+  :root[data-theme="dark"] #pl-login .pl-logo-escuro{display:block}
   #pl-login p.pl-sub{margin:0 0 18px;color:var(--ink-faint,#7a8190);font-size:.88rem}
   #pl-login .pl-abas{display:flex;gap:6px;margin-bottom:16px;background:var(--surface-alt,#f1ede6);border-radius:10px;padding:4px}
   #pl-login .pl-abas button{flex:1;border:0;background:none;padding:8px;border-radius:8px;font:inherit;font-weight:700;
@@ -128,7 +131,7 @@
     const box = el(`
       <div id="pl-login" class="oculto">
         <form class="pl-card" autocomplete="on">
-          <h1>Sina</h1>
+          <img src="/marca/sina-logo.svg" alt="Sina" class="pl-logo pl-logo-claro"><img src="/marca/sina-logo-escuro.svg" alt="Sina" class="pl-logo pl-logo-escuro">
           <p class="pl-sub">Revisão espaçada para residência · acesso por convite</p>
           <div class="pl-abas">
             <button type="button" data-modo="entrar" class="ativa">Entrar</button>
@@ -218,12 +221,12 @@
   // Card "Conta" em Ajustes
   // ---------------------------------------------------------------------------
   async function montarCardConta(sessao) {
-    const ajustes = document.getElementById('ajustes');
+    const ajustes = document.getElementById('ajustesPerfil') || document.getElementById('ajustes');
     if (!ajustes || document.getElementById('pl-conta')) return;
     const email = sessao.user.email;
     const card = el(`
       <div class="card" id="pl-conta">
-        <span class="eyebrow">Conta</span>
+        <span class="eyebrow">Conta e dados</span>
         <h2>${escapar(email)}</h2>
         <div class="pl-conta-linha">
           <button type="button" class="btn btn-ghost btn-small" id="pl-sair">Sair</button>

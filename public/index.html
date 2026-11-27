@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Sina · Revisão espaçada para residência</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%234F46E5%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%238B5CF6%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath%20d%3D%22M34%205c12%20.5%2022%209.6%2021.8%2022.4C55.5%2041%2046%2052.2%2032%2052.5%2019%2052.8%208.5%2043.2%208.8%2030.2%209.1%2016.2%2020.6%204.5%2034%205z%22%20transform%3D%22translate%280%204%29%22%20fill%3D%22url%28%23g%29%22/%3E%3Cellipse%20cx%3D%2225%22%20cy%3D%2235%22%20rx%3D%223.6%22%20ry%3D%224.6%22%20fill%3D%22%23fff%22/%3E%3Cellipse%20cx%3D%2239.5%22%20cy%3D%2235%22%20rx%3D%223.6%22%20ry%3D%224.6%22%20fill%3D%22%23fff%22/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="/marca/sina-icone-app.svg">
+  <link rel="apple-touch-icon" href="/marca/sina-icone-app.svg">
   <meta name="theme-color" content="#4F46E5">
   <meta name="apple-mobile-web-app-title" content="Sina">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2975,6 +2976,40 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
 .frases-noite{ margin: 6px 0 0; padding-left: 18px; font-size: .86rem; color: var(--ink); line-height: 1.45; }
 .frases-noite li{ margin: 2px 0; }
 
+/* ---------- ajustes: abas e controles simples ---------- */
+.ajustes-topo{ margin: -6px 0 18px; }
+.ajustes-abas{ display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; padding: 5px; background: var(--surface-alt); border: 1px solid var(--line); border-radius: 14px; width: fit-content; max-width: 100%; }
+.ajustes-abas button{ border: 0; background: none; padding: 9px 16px; border-radius: 10px; font: inherit; font-weight: 700; font-size: .9rem; color: var(--ink-soft); cursor: pointer; }
+.ajustes-abas button:hover{ color: var(--ink); }
+.ajustes-abas button.ativa{ background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+.ajustes-secao{ display: none; flex-direction: column; gap: 0; }
+.ajustes-secao.ativa{ display: block; }
+.ret-presets{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 14px 0 12px; }
+@media (max-width: 720px){ .ret-presets{ grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ret-presets button{ text-align: left; border: 1.5px solid var(--line); background: var(--surface); border-radius: 12px; padding: 12px 14px; cursor: pointer; font: inherit; color: var(--ink); display: flex; flex-direction: column; gap: 3px; transition: border-color .15s, box-shadow .15s; }
+.ret-presets button span{ font-size: .78rem; color: var(--ink-faint); }
+.ret-presets button:hover{ border-color: var(--accent-soft); }
+.ret-presets button.ativo{ border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-softer); }
+.ret-slider{ display: flex; align-items: center; gap: 14px; }
+.ret-slider input[type="range"]{ flex: 1; accent-color: var(--accent); }
+.ret-valor{ font-weight: 800; font-size: 1.15rem; min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+.estudo-grid{ display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 18px; }
+.stepper{ display: flex !important; flex-direction: row !important; align-items: stretch; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; width: fit-content; background: var(--surface); }
+.stepper button{ border: 0; border-radius: 0 !important; margin: 0 !important; padding: 0 !important; background: var(--surface-alt); flex: 0 0 38px; width: 38px !important; min-height: 40px; box-shadow: none !important; font-size: 1.15rem; font-weight: 700; color: var(--ink); cursor: pointer; }
+.stepper button:hover{ background: var(--accent-softer); }
+.stepper input{ flex: 0 0 74px; margin: 0 !important; width: 74px !important; border: 0 !important; border-radius: 0 !important; text-align: center; font-weight: 800; font-size: 1rem; background: transparent; box-shadow: none !important; -moz-appearance: textfield; }
+.stepper input::-webkit-outer-spin-button, .stepper input::-webkit-inner-spin-button{ -webkit-appearance: none; margin: 0; }
+.campo-dica{ display: block; margin-top: 6px; font-size: .78rem; color: var(--ink-faint); line-height: 1.4; }
+.seg-opcoes{ display: inline-flex; gap: 6px; padding: 5px; background: var(--surface-alt); border: 1px solid var(--line); border-radius: 12px; margin-top: 10px; }
+.seg-opcoes button{ border: 0; background: none; padding: 8px 18px; border-radius: 9px; font: inherit; font-weight: 700; color: var(--ink-soft); cursor: pointer; }
+.seg-opcoes button.ativa{ background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+.aviso-avancado{ border: 1px dashed var(--line-strong, var(--line)); background: var(--surface-alt); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; font-size: .88rem; color: var(--ink-soft); }
+.aviso-avancado strong{ color: var(--ink); margin-right: 4px; }
+.ajustes-dobra{ margin-top: 8px; }
+.ajustes-dobra > summary{ cursor: pointer; font-weight: 800; padding: 14px 4px; color: var(--ink-soft); list-style: none; }
+.ajustes-dobra > summary::before{ content: '▸ '; }
+.ajustes-dobra[open] > summary::before{ content: '▾ '; }
+
 /* ---------- cores das áreas ---------- */
 .cores-areas-lista{ display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-top: 12px; }
 .cor-area-item{ display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
@@ -3080,7 +3115,7 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
     <aside class="sidebar" id="mainSidebar">
       <div class="brand">
         <span class="brand-mark">
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12.6 3.2c4.6.2 8.3 3.6 8.2 8.4-.1 4.9-3.7 9.1-8.9 9.2-4.9.1-8.8-3.5-8.7-8.4.1-5.2 4.4-9.4 9.4-9.2z" fill="currentColor" opacity=".95"/><ellipse cx="9.4" cy="12.2" rx="1.35" ry="1.75" style="fill:#3730A3"/><ellipse cx="14.8" cy="12.2" rx="1.35" ry="1.75" style="fill:#3730A3"/><path d="M10.6 15.4c.9.6 2 .6 2.9 0" stroke="#3730A3" stroke-width="1.1" stroke-linecap="round"/></svg>
+          <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M55 7c20.5 1.5 37.5 17.2 36.4 41.5-1 22.6-15.8 38.9-37.7 42.6C30.6 95 8.8 80.3 6.6 56.2 4.4 31.9 25.4 4.8 55 7z" fill="#fff"/><ellipse cx="39.5" cy="53" rx="7.4" ry="9.6" fill="#3730A3"/><ellipse cx="63" cy="53" rx="7.4" ry="9.6" fill="#3730A3"/></svg>
         </span>
         <div class="brand-text">
           <strong>Sina</strong>
@@ -3131,8 +3166,8 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
 
 
       <div class="sidebar-foot">
-        <span class="eyebrow">Motor adaptativo</span>
-        <p>Kalman/RLS · EVI · planner bandit</p>
+        <span class="eyebrow">Sina</span>
+        <p>Revisões no momento certo, a partir do seu desempenho.</p>
       </div>
     </aside>
 
@@ -4007,8 +4042,20 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
 
     <!-- AJUSTES -->
     <div id="ajustes" class="page">
+      <div class="ajustes-topo">
+        <nav class="ajustes-abas" role="tablist">
+          <button type="button" role="tab" data-aba="perfil" onclick="abrirAbaAjustes('perfil')">Perfil</button>
+          <button type="button" role="tab" data-aba="estudo" onclick="abrirAbaAjustes('estudo')">Meu estudo</button>
+          <button type="button" role="tab" data-aba="folgas" onclick="abrirAbaAjustes('folgas')">Folgas</button>
+          <button type="button" role="tab" data-aba="areas" onclick="abrirAbaAjustes('areas')">Áreas e temas</button>
+          <button type="button" role="tab" data-aba="aparencia" onclick="abrirAbaAjustes('aparencia')">Aparência</button>
+          <button type="button" role="tab" data-aba="avancado" onclick="abrirAbaAjustes('avancado')">Avançado</button>
+        </nav>
+      </div>
+
+      <section class="ajustes-secao" data-aba="perfil" id="ajustesPerfil">
       <div class="card">
-        <span class="eyebrow">Personalização</span>
+        <span class="eyebrow">Perfil</span>
         <h2>Como podemos te chamar?</h2>
         <p class="helper-text">Seu nome aparece na barra lateral, como um lembrete simples de que cada revisão te aproxima do jaleco branco.</p>
         <div class="form-row" style="align-items:flex-end;">
@@ -4017,11 +4064,72 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
             <input type="text" id="userDisplayNameInput" placeholder="Ex: Marina" maxlength="40">
           </div>
           <div class="form-group" style="flex:0 0 auto;">
-            <button type="button" class="btn btn-primary" onclick="saveUserDisplayName()">💾 Salvar</button>
+            <button type="button" class="btn btn-primary" onclick="saveUserDisplayName()">Salvar</button>
           </div>
         </div>
       </div>
 
+      <div class="card">
+        <span class="eyebrow">Análise pessoal</span>
+        <h2>Relatório de Diagnóstico</h2>
+        <p class="helper-text">Reúne seus dados de estudo — acertos, consistência, áreas fortes e pontos de atenção — em um resumo só seu, gerado na hora.</p>
+        <button class="btn btn-primary" onclick="gerarDiagnostico()">Gerar meu diagnóstico</button>
+      </div>
+      </section>
+
+      <section class="ajustes-secao" data-aba="estudo" id="ajustesEstudo">
+      <div class="card" id="estudoCard">
+        <span class="eyebrow">Meu estudo</span>
+        <h2>Quanto você quer lembrar?</h2>
+        <p class="helper-text">O app agenda cada revisão para o momento em que a chance de você lembrar do tema cai até esse nível. Mais alto significa lembrar mais, com revisões mais frequentes.</p>
+        <div class="ret-presets" id="retPresets">
+          <button type="button" data-ret="0.75" onclick="escolherRetencao(0.75)"><strong>Leve</strong><span>75% · menos revisões</span></button>
+          <button type="button" data-ret="0.85" onclick="escolherRetencao(0.85)"><strong>Equilibrado</strong><span>85% · recomendado</span></button>
+          <button type="button" data-ret="0.90" onclick="escolherRetencao(0.90)"><strong>Firme</strong><span>90% · mais carga</span></button>
+          <button type="button" data-ret="0.95" onclick="escolherRetencao(0.95)"><strong>Máximo</strong><span>95% · reta final</span></button>
+        </div>
+        <div class="ret-slider">
+          <input type="range" id="setRetention" min="0.70" max="0.98" step="0.01" oninput="atualizarRetencaoUI()" aria-label="Meta de lembrança">
+          <span id="retValor" class="ret-valor">—</span>
+        </div>
+        <p class="helper-text" id="retExplica"></p>
+
+        <div class="estudo-grid">
+          <div class="form-group">
+            <label for="setReviewDailyQuestions">Questões de revisão por dia</label>
+            <div class="stepper">
+              <button type="button" onclick="passoCampo('setReviewDailyQuestions', -5, 5, 300)" aria-label="Menos">−</button>
+              <input type="number" id="setReviewDailyQuestions" min="5" max="300" step="5" inputmode="numeric">
+              <button type="button" onclick="passoCampo('setReviewDailyQuestions', 5, 5, 300)" aria-label="Mais">+</button>
+            </div>
+            <span class="campo-dica">O app divide esse total entre os temas do dia. Dá para mudar só para hoje na Sessão de Hoje.</span>
+          </div>
+          <div class="form-group">
+            <label for="setImin">Revisar no mínimo a cada</label>
+            <div class="stepper">
+              <button type="button" onclick="passoCampo('setImin', -1, 1, 30)" aria-label="Menos">−</button>
+              <input type="number" id="setImin" min="1" max="30" step="1" inputmode="numeric">
+              <button type="button" onclick="passoCampo('setImin', 1, 1, 30)" aria-label="Mais">+</button>
+            </div>
+            <span class="campo-dica">dias. Menor intervalo possível entre duas revisões do mesmo tema.</span>
+          </div>
+          <div class="form-group">
+            <label for="setImax">E no máximo a cada</label>
+            <div class="stepper">
+              <button type="button" onclick="passoCampo('setImax', -5, 7, 365)" aria-label="Menos">−</button>
+              <input type="number" id="setImax" min="7" max="365" step="1" inputmode="numeric">
+              <button type="button" onclick="passoCampo('setImax', 5, 7, 365)" aria-label="Mais">+</button>
+            </div>
+            <span class="campo-dica">dias. Mesmo um tema dominado volta pelo menos nesse prazo.</span>
+          </div>
+        </div>
+        <div style="display:flex; gap:10px; margin-top:18px; flex-wrap:wrap;">
+          <button class="btn btn-primary" onclick="salvarAjustes()">Salvar</button>
+        </div>
+      </div>
+      </section>
+
+      <section class="ajustes-secao" data-aba="folgas" id="ajustesFolgas">
       <div class="card" id="folgasCard">
         <span class="eyebrow">Descanso</span>
         <h2>Dias de folga</h2>
@@ -4042,7 +4150,250 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
           <div id="folgaLista" class="folga-lista"></div>
         </div>
       </div>
+      </section>
 
+      <section class="ajustes-secao" data-aba="areas" id="ajustesAreas">
+      <div class="card" id="estruturaCard">
+        <span class="eyebrow">Organização</span>
+        <h2>Áreas e subáreas</h2>
+        <p class="helper-text">Renomeie um tema, mova para outra grande área, junte dois temas que são o mesmo assunto ou congele. O histórico vai junto: blocos, revisões, modelo e agendamento.</p>
+        <div class="estr-filtros">
+          <input type="text" id="estruturaBusca" placeholder="Buscar área ou subárea…" oninput="renderEstrutura()" autocomplete="off">
+          <label class="estr-toggle"><input type="checkbox" id="estruturaCongelados" onchange="renderEstrutura()"> mostrar congelados</label>
+        </div>
+        <datalist id="estruturaAreasDl"></datalist>
+        <div id="estruturaLista" class="estr-lista"></div>
+      </div>
+
+      <div class="card" id="visibilityManager">
+        <span class="eyebrow">Em lote</span>
+        <h2>Congelar vários temas de uma vez</h2>
+        <p class="helper-text">Congele temporariamente uma subárea para retirá-la das revisões do dia. Ao reativar, a data de próxima revisão volta a ser exatamente a que estava agendada antes — se já tiver passado, o item aparece atrasado na fila, refletindo o tempo real que ficou parado.</p>
+
+        <div class="visibility-controls">
+          <div class="control">
+            <label for="visibilityAreaFilter">Área</label>
+            <select id="visibilityAreaFilter">
+              <option value="ALL">Todas as áreas</option>
+            </select>
+          </div>
+          <div class="control">
+            <label for="visibilitySearch">Buscar alvo</label>
+            <input type="text" id="visibilitySearch" placeholder="Ex: CLINICA::CARDIO">
+          </div>
+          <div class="control visibility-batch">
+            <button id="btnVisibilityFreezeArea" class="btn btn-secondary btn-small" disabled>Congelar área inteira</button>
+            <button id="btnVisibilityUnfreezeArea" class="btn btn-secondary btn-small" disabled>Descongelar área inteira</button>
+          </div>
+        </div>
+
+        <div class="visibility-table-wrapper">
+          <table class="visibility-table">
+            <thead>
+              <tr>
+                <th style="width: 70px;">Ativo</th>
+                <th>Alvo</th>
+                <th>Status</th>
+                <th>Desde</th>
+                <th style="width: 200px;">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="visibilityTableBody"></tbody>
+          </table>
+          <div id="visibilityEmpty" class="visibility-empty" style="display:none;">
+            Nenhum alvo encontrado com os filtros atuais.
+          </div>
+        </div>
+      </div>
+      </section>
+
+      <section class="ajustes-secao" data-aba="aparencia" id="ajustesAparencia">
+      <div class="card" id="temaCard">
+        <span class="eyebrow">Aparência</span>
+        <h2>Tema</h2>
+        <p class="helper-text">No automático, o app fica escuro à noite (das 19h às 7h) ou quando o seu sistema está no modo escuro.</p>
+        <div class="seg-opcoes" id="temaOpcoes">
+          <button type="button" data-tema="light" onclick="definirTema('light')">Claro</button>
+          <button type="button" data-tema="dark" onclick="definirTema('dark')">Escuro</button>
+          <button type="button" data-tema="auto" onclick="definirTema('auto')">Automático</button>
+        </div>
+        <h3 style="margin-top:22px;">Sina, a mascote</h3>
+        <label class="flag-toggle" style="margin-top:8px;">
+          <input type="checkbox" id="optMostrarSina" onchange="SinaMascote.alternarVisivel(this.checked)">
+          <span>Mostrar a Sina no canto da tela</span>
+        </label>
+      </div>
+
+      <div class="card" id="coresAreasCard">
+        <span class="eyebrow">Cores</span>
+        <h2>Cores das áreas</h2>
+        <p class="helper-text">Clique no quadrado colorido para escolher a cor de cada grande área. Vale para o app inteiro (pílulas, cards, gráficos e simulados), nos modos claro e noturno, e fica salva na sua conta. "Padrão" volta à cor original.</p>
+        <div id="coresAreasLista" class="cores-areas-lista"><p class="helper-text">Carregando…</p></div>
+      </div>
+      </section>
+
+      <section class="ajustes-secao" data-aba="avancado" id="ajustesAvancado">
+      <div class="aviso-avancado">
+        <strong>Área para quem quer mexer no motor.</strong>
+        Nada aqui é necessário para usar o app. Se algo ficar estranho, use “Restaurar padrões”.
+      </div>
+
+      <div class="card">
+        <span class="eyebrow">Avançado</span>
+        <h2>Parâmetros do algoritmo</h2>
+        <p class="helper-text">Pesos e chaves internas do modelo. Os padrões já funcionam bem; mude um de cada vez e acompanhe o efeito por uma ou duas semanas.</p>
+        <div class="settings-grid">
+          <div class="form-group">
+            <label>Peso Pegadinhas</label>
+            <input type="number" id="setWPeg" step="0.01">
+          </div>
+          <div class="form-group">
+            <label>Peso Tempo</label>
+            <input type="number" id="setWTempo" step="0.01">
+          </div>
+          <div class="form-group">
+            <label>Peso Dificuldade</label>
+            <input type="number" id="setWDif" step="0.01">
+          </div>
+          <div class="form-group">
+            <label>Alpha (overdue)</label>
+            <input type="number" id="setAlpha" step="0.01">
+          </div>
+          <div class="form-group">
+            <label>Modo Overdue</label>
+            <select id="setOverdueMode">
+              <option value="linear">Linear</option>
+              <option value="softplus">Softplus</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Taxa de Aprendizado (η)</label>
+            <input type="number" id="setLrEta" step="0.01">
+          </div>
+          <div class="form-group">
+            <label>Regularização (λ)</label>
+            <input type="number" id="setRegLambda" step="0.001">
+          </div>
+          <div class="form-group">
+            <label>S mínimo (dias)</label>
+            <input type="number" id="setSmin" min="1">
+          </div>
+          <div class="form-group">
+            <label>S máximo (dias)</label>
+            <input type="number" id="setSmax" min="1">
+          </div>
+          <div class="form-group">
+            <label>Half-life Decay (dias)</label>
+            <input type="number" id="setHalfLife" min="1">
+          </div>
+          <div class="form-group">
+            <label>Peso Outcome por Revisão</label>
+            <input type="number" id="setReviewWeight" step="0.1" min="0">
+          </div>
+          <div class="form-group">
+            <label>Beta LCB</label>
+            <input type="number" id="setBetaUnc" step="0.01">
+          </div>
+          <div class="form-group">
+            <label>Shrinkage clássico (λ)</label>
+            <input type="number" id="setShrinkageC" step="0.1">
+          </div>
+          <div class="form-group">
+            <label>Peso Diversidade (λ<sub>div</sub>)</label>
+            <input type="number" id="setLambdaDiv" step="0.01">
+          </div>
+          <div class="form-group">
+            <label>Mix Ganho Planejado</label>
+            <input type="number" id="setPlanGainMix" step="0.05" min="0" max="1">
+          </div>
+          <div class="form-group">
+            <label>κ (Pri → ΔR%)</label>
+            <input type="number" id="setKappaPriDelta" step="0.05" min="0">
+          </div>
+          <div class="form-group">
+            <label>Fator de fadiga</label>
+            <input type="number" id="setFatigueFactor" step="0.01" min="0" max="1">
+          </div>
+          <div class="form-group">
+            <label>λ surpresa (bonus)</label>
+            <input type="number" id="setLambdaSurprise" step="0.01" min="0">
+          </div>
+          <div class="form-group">
+            <label>Intensidade dificuldade desejável</label>
+            <input type="number" id="setDesiredDifficultyIntensity" step="0.05" min="0" max="1">
+          </div>
+          <div class="form-group">
+            <label>Leniência após atraso</label>
+            <input type="number" id="setOverdueCapFactor" step="0.05" min="0.3" max="1.5">
+          </div>
+          <div class="form-group">
+            <label>Crescimento máx. após atraso (x)</label>
+            <input type="number" id="setOverdueMaxGrowth" step="0.5" min="1" max="10">
+          </div>
+          <div class="form-group">
+            <label>Meta cobertura 7d</label>
+            <input type="number" id="setCoverage7d" step="0.01" min="0" max="1">
+          </div>
+          <div class="form-group">
+            <label>Power α ×</label>
+            <input type="number" id="setPowerAlpha" step="0.05" min="0">
+          </div>
+          <div class="form-group">
+            <label>Power β ×</label>
+            <input type="number" id="setPowerBeta" step="0.05" min="0">
+          </div>
+          <div class="form-group">
+            <label>Power λ<sub>div</sub> ×</label>
+            <input type="number" id="setPowerDiv" step="0.05" min="0">
+          </div>
+          <div class="form-group">
+            <label>Maintenance α ×</label>
+            <input type="number" id="setMaintAlpha" step="0.05" min="0">
+          </div>
+          <div class="form-group">
+            <label>Maintenance β ×</label>
+            <input type="number" id="setMaintBeta" step="0.05" min="0">
+          </div>
+          <div class="form-group">
+            <label>Maintenance λ<sub>div</sub> ×</label>
+            <input type="number" id="setMaintDiv" step="0.05" min="0">
+          </div>
+        </div>
+        <div class="flag-grid">
+          <label class="flag-toggle">
+            <input type="checkbox" id="setUseAdvancedPriority">
+            <span>Usar prioridade avançada (EVI)</span>
+          </label>
+          <label class="flag-toggle">
+            <input type="checkbox" id="setUseGainLCB">
+            <span>Ativar LCB / penalização de incerteza</span>
+          </label>
+          <label class="flag-toggle">
+            <input type="checkbox" id="setUseRLSKalman">
+            <span>Usar RLS/Kalman para estabilidade</span>
+          </label>
+          <label class="flag-toggle">
+            <input type="checkbox" id="setUseDiversityReg">
+            <span>Regularização de diversidade</span>
+          </label>
+          <label class="flag-toggle">
+            <input type="checkbox" id="setUseWeibull">
+            <span>Experimentar curva Weibull</span>
+          </label>
+          <label class="flag-toggle">
+            <input type="checkbox" id="setUseBanditPlanner">
+            <span>Planejador bandit</span>
+          </label>
+        </div>
+        <div style="display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap;">
+          <button class="btn btn-primary" onclick="salvarAjustes()">Salvar</button>
+          <button class="btn btn-secondary" onclick="restaurarPadroesAjustes()">Restaurar padrões</button>
+          <button class="btn btn-ghost" onclick="recalcularModelo()">Recalcular modelo</button>
+        </div>
+      </div>
+
+      <details class="ajustes-dobra">
+        <summary>Como o algoritmo funciona</summary>
       <div class="card">
         <span class="eyebrow">Primeiros passos</span>
         <h2>Guia rápido para escolher as opções</h2>
@@ -4101,65 +4452,6 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
         </ol>
         <div class="callout">
           <strong>Dica:</strong> se estiver começando, deixe apenas o modo clássico ativo. Depois de duas semanas, revise os gráficos e libere um recurso avançado por vez para sentir a diferença.
-        </div>
-      </div>
-
-      <div class="card" id="coresAreasCard">
-        <span class="eyebrow">Aparência</span>
-        <h2>Cores das áreas</h2>
-        <p class="helper-text">Clique no quadrado colorido para escolher a cor de cada grande área. Vale para o app inteiro (pílulas, cards, gráficos e simulados), nos modos claro e noturno, e fica salva na planilha. "Padrão" volta à cor original.</p>
-        <div id="coresAreasLista" class="cores-areas-lista"><p class="helper-text">Carregando…</p></div>
-      </div>
-
-      <div class="card" id="estruturaCard">
-        <span class="eyebrow">Organização</span>
-        <h2>Áreas e subáreas</h2>
-        <p class="helper-text">Renomeie um tema, mova para outra grande área, junte dois temas que são o mesmo assunto ou congele. O histórico vai junto: blocos, revisões, modelo e agendamento.</p>
-        <div class="estr-filtros">
-          <input type="text" id="estruturaBusca" placeholder="Buscar área ou subárea…" oninput="renderEstrutura()" autocomplete="off">
-          <label class="estr-toggle"><input type="checkbox" id="estruturaCongelados" onchange="renderEstrutura()"> mostrar congelados</label>
-        </div>
-        <datalist id="estruturaAreasDl"></datalist>
-        <div id="estruturaLista" class="estr-lista"></div>
-      </div>
-
-      <div class="card" id="visibilityManager">
-        <h2>Visibilidade de Alvos</h2>
-        <p class="helper-text">Congele temporariamente uma subárea para retirá-la das revisões do dia. Ao reativar, a data de próxima revisão volta a ser exatamente a que estava agendada antes — se já tiver passado, o item aparece atrasado na fila, refletindo o tempo real que ficou parado.</p>
-
-        <div class="visibility-controls">
-          <div class="control">
-            <label for="visibilityAreaFilter">Área</label>
-            <select id="visibilityAreaFilter">
-              <option value="ALL">Todas as áreas</option>
-            </select>
-          </div>
-          <div class="control">
-            <label for="visibilitySearch">Buscar alvo</label>
-            <input type="text" id="visibilitySearch" placeholder="Ex: CLINICA::CARDIO">
-          </div>
-          <div class="control visibility-batch">
-            <button id="btnVisibilityFreezeArea" class="btn btn-secondary btn-small" disabled>Congelar área inteira</button>
-            <button id="btnVisibilityUnfreezeArea" class="btn btn-secondary btn-small" disabled>Descongelar área inteira</button>
-          </div>
-        </div>
-
-        <div class="visibility-table-wrapper">
-          <table class="visibility-table">
-            <thead>
-              <tr>
-                <th style="width: 70px;">Ativo</th>
-                <th>Alvo</th>
-                <th>Status</th>
-                <th>Desde</th>
-                <th style="width: 200px;">Ações</th>
-              </tr>
-            </thead>
-            <tbody id="visibilityTableBody"></tbody>
-          </table>
-          <div id="visibilityEmpty" class="visibility-empty" style="display:none;">
-            Nenhum alvo encontrado com os filtros atuais.
-          </div>
         </div>
       </div>
 
@@ -4284,180 +4576,8 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
           </div>
         </div>
       </div>
-
-      <div class="card">
-        <h2>Configurações do Algoritmo</h2>
-        <div class="settings-grid">
-          <div class="form-group">
-            <label>Meta de Retenção (0.70-0.98)</label>
-            <input type="number" id="setRetention" step="0.01" min="0.70" max="0.98">
-          </div>
-          <div class="form-group">
-            <label>Peso Pegadinhas</label>
-            <input type="number" id="setWPeg" step="0.01">
-          </div>
-          <div class="form-group">
-            <label>Peso Tempo</label>
-            <input type="number" id="setWTempo" step="0.01">
-          </div>
-          <div class="form-group">
-            <label>Peso Dificuldade</label>
-            <input type="number" id="setWDif" step="0.01">
-          </div>
-          <div class="form-group">
-            <label>Alpha (overdue)</label>
-            <input type="number" id="setAlpha" step="0.01">
-          </div>
-          <div class="form-group">
-            <label>Modo Overdue</label>
-            <select id="setOverdueMode">
-              <option value="linear">Linear</option>
-              <option value="softplus">Softplus</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>Taxa de Aprendizado (η)</label>
-            <input type="number" id="setLrEta" step="0.01">
-          </div>
-          <div class="form-group">
-            <label>Regularização (λ)</label>
-            <input type="number" id="setRegLambda" step="0.001">
-          </div>
-          <div class="form-group">
-            <label>S mínimo (dias)</label>
-            <input type="number" id="setSmin" min="1">
-          </div>
-          <div class="form-group">
-            <label>S máximo (dias)</label>
-            <input type="number" id="setSmax" min="1">
-          </div>
-          <div class="form-group">
-            <label>I mínimo (dias)</label>
-            <input type="number" id="setImin" min="1">
-          </div>
-          <div class="form-group">
-            <label>I máximo (dias)</label>
-            <input type="number" id="setImax" min="1">
-          </div>
-          <div class="form-group">
-            <label>Half-life Decay (dias)</label>
-            <input type="number" id="setHalfLife" min="1">
-          </div>
-          <div class="form-group">
-            <label>Peso Outcome por Revisão</label>
-            <input type="number" id="setReviewWeight" step="0.1" min="0">
-          </div>
-          <div class="form-group">
-            <label>Beta LCB</label>
-            <input type="number" id="setBetaUnc" step="0.01">
-          </div>
-          <div class="form-group">
-            <label>Shrinkage clássico (λ)</label>
-            <input type="number" id="setShrinkageC" step="0.1">
-          </div>
-          <div class="form-group">
-            <label>Peso Diversidade (λ<sub>div</sub>)</label>
-            <input type="number" id="setLambdaDiv" step="0.01">
-          </div>
-          <div class="form-group">
-            <label>Mix Ganho Planejado</label>
-            <input type="number" id="setPlanGainMix" step="0.05" min="0" max="1">
-          </div>
-          <div class="form-group">
-            <label>Questões diárias de revisão</label>
-            <input type="number" id="setReviewDailyQuestions" min="1" step="1">
-          </div>
-          <div class="form-group">
-            <label>κ (Pri → ΔR%)</label>
-            <input type="number" id="setKappaPriDelta" step="0.05" min="0">
-          </div>
-          <div class="form-group">
-            <label>Fator de fadiga</label>
-            <input type="number" id="setFatigueFactor" step="0.01" min="0" max="1">
-          </div>
-          <div class="form-group">
-            <label>λ surpresa (bonus)</label>
-            <input type="number" id="setLambdaSurprise" step="0.01" min="0">
-          </div>
-          <div class="form-group">
-            <label>Intensidade dificuldade desejável</label>
-            <input type="number" id="setDesiredDifficultyIntensity" step="0.05" min="0" max="1">
-          </div>
-          <div class="form-group">
-            <label>Leniência após atraso</label>
-            <input type="number" id="setOverdueCapFactor" step="0.05" min="0.3" max="1.5">
-          </div>
-          <div class="form-group">
-            <label>Crescimento máx. após atraso (x)</label>
-            <input type="number" id="setOverdueMaxGrowth" step="0.5" min="1" max="10">
-          </div>
-          <div class="form-group">
-            <label>Meta cobertura 7d</label>
-            <input type="number" id="setCoverage7d" step="0.01" min="0" max="1">
-          </div>
-          <div class="form-group">
-            <label>Power α ×</label>
-            <input type="number" id="setPowerAlpha" step="0.05" min="0">
-          </div>
-          <div class="form-group">
-            <label>Power β ×</label>
-            <input type="number" id="setPowerBeta" step="0.05" min="0">
-          </div>
-          <div class="form-group">
-            <label>Power λ<sub>div</sub> ×</label>
-            <input type="number" id="setPowerDiv" step="0.05" min="0">
-          </div>
-          <div class="form-group">
-            <label>Maintenance α ×</label>
-            <input type="number" id="setMaintAlpha" step="0.05" min="0">
-          </div>
-          <div class="form-group">
-            <label>Maintenance β ×</label>
-            <input type="number" id="setMaintBeta" step="0.05" min="0">
-          </div>
-          <div class="form-group">
-            <label>Maintenance λ<sub>div</sub> ×</label>
-            <input type="number" id="setMaintDiv" step="0.05" min="0">
-          </div>
-        </div>
-        <div class="flag-grid">
-          <label class="flag-toggle">
-            <input type="checkbox" id="setUseAdvancedPriority">
-            <span>Usar prioridade avançada (EVI)</span>
-          </label>
-          <label class="flag-toggle">
-            <input type="checkbox" id="setUseGainLCB">
-            <span>Ativar LCB / penalização de incerteza</span>
-          </label>
-          <label class="flag-toggle">
-            <input type="checkbox" id="setUseRLSKalman">
-            <span>Usar RLS/Kalman para estabilidade</span>
-          </label>
-          <label class="flag-toggle">
-            <input type="checkbox" id="setUseDiversityReg">
-            <span>Regularização de diversidade</span>
-          </label>
-          <label class="flag-toggle">
-            <input type="checkbox" id="setUseWeibull">
-            <span>Experimentar curva Weibull</span>
-          </label>
-          <label class="flag-toggle">
-            <input type="checkbox" id="setUseBanditPlanner">
-            <span>Planejador bandit</span>
-          </label>
-        </div>
-        <div style="display: flex; gap: 10px; margin-top: 20px;">
-          <button class="btn btn-primary" onclick="salvarAjustes()">💾 Salvar Ajustes</button>
-          <button class="btn btn-secondary" onclick="recalcularModelo()">🔄 Recalcular Modelo</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <span class="eyebrow">Análise pessoal</span>
-        <h2>Relatório de Diagnóstico</h2>
-        <p class="helper-text">Reúne seus dados de estudo — acertos, consistência, áreas fortes e pontos de atenção — em um resumo só seu, gerado na hora.</p>
-        <button class="btn btn-primary" onclick="gerarDiagnostico()">📊 Gerar meu diagnóstico</button>
-      </div>
+      </details>
+      </section>
     </div>
     </div><!-- /container -->
     </div><!-- /app-main -->
@@ -4966,6 +5086,7 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
       document.documentElement.setAttribute('data-theme', novo);
       try { localStorage.setItem('tema', novo); } catch (e) { /* sem storage: vale só nesta sessão */ }
       pintarBotaoTema();
+      try { pintarOpcoesTema(); } catch (e) {}
       atualizarThemeTokens();
       // gráficos são canvas: precisam ser redesenhados com as cores novas
       try {
@@ -5695,7 +5816,7 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
       revisoes: { title: 'Revisões (avançado)', eyebrow: 'Planejador e análises' },
       guiaEstudo: { title: 'Guia de Estudo', eyebrow: 'Roteiro assistido' },
       planejamentoSemanal: { title: 'Planejamento Semanal', eyebrow: 'Próximos 7 dias' },
-      ajustes: { title: 'Ajustes', eyebrow: 'Configuração do motor' }
+      ajustes: { title: 'Ajustes', eyebrow: 'Do seu jeito' }
     };
 
     function switchPage(pageId, evt) {
@@ -10329,6 +10450,107 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
 
 
     // =====================================================================
+    // AJUSTES — abas e controles simples
+    // =====================================================================
+    const RET_PRESETS = [0.75, 0.85, 0.90, 0.95];
+    function abrirAbaAjustes(aba) {
+      const validas = ['perfil', 'estudo', 'folgas', 'areas', 'aparencia', 'avancado'];
+      if (validas.indexOf(aba) < 0) aba = 'perfil';
+      document.querySelectorAll('.ajustes-abas button').forEach(b => b.classList.toggle('ativa', b.getAttribute('data-aba') === aba));
+      document.querySelectorAll('.ajustes-secao').forEach(sct => sct.classList.toggle('ativa', sct.getAttribute('data-aba') === aba));
+      try { localStorage.setItem('ajustesAba', aba); } catch (e) {}
+      if (aba === 'aparencia') { pintarOpcoesTema(); sincronizarOpcaoSina(); }
+    }
+    function iniciarAbasAjustes() {
+      let aba = 'perfil';
+      try { aba = localStorage.getItem('ajustesAba') || 'perfil'; } catch (e) {}
+      abrirAbaAjustes(aba);
+    }
+    function escolherRetencao(v) {
+      const el = document.getElementById('setRetention');
+      if (!el) return;
+      el.value = String(v);
+      atualizarRetencaoUI();
+    }
+    function atualizarRetencaoUI() {
+      const el = document.getElementById('setRetention');
+      if (!el) return;
+      const v = parseFloat(el.value);
+      const pct = isFinite(v) ? Math.round(v * 100) : null;
+      const valor = document.getElementById('retValor');
+      if (valor) valor.textContent = pct === null ? '—' : pct + '%';
+      document.querySelectorAll('#retPresets button').forEach(b => {
+        b.classList.toggle('ativo', isFinite(v) && Math.abs(parseFloat(b.getAttribute('data-ret')) - v) < 0.005);
+      });
+      const exp = document.getElementById('retExplica');
+      if (exp && pct !== null) {
+        exp.textContent = pct >= 93
+          ? `Com ${pct}%, você revisa bem antes de esquecer. Bom para a reta final, mas a fila cresce bastante.`
+          : pct >= 88
+            ? `Com ${pct}%, a revisão chega cedo. Mais segurança, com uma fila maior.`
+            : pct >= 80
+              ? `Com ${pct}%, o equilíbrio entre lembrar bem e não se afogar em revisões.`
+              : `Com ${pct}%, as revisões ficam mais espaçadas. Menos carga, mas você vai errar um pouco mais nelas — o que também ajuda a fixar.`;
+      }
+    }
+    function passoCampo(id, passo, min, max) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const atual = parseFloat(el.value);
+      const novo = Math.max(min, Math.min(max, (isFinite(atual) ? atual : min) + passo));
+      el.value = String(novo);
+    }
+    function modoTemaAtual() {
+      let t = null;
+      try { t = localStorage.getItem('tema'); } catch (e) {}
+      return (t === 'dark' || t === 'light') ? t : 'auto';
+    }
+    function temaAutomatico() {
+      const h = new Date().getHours();
+      let sistemaEscuro = false;
+      try { sistemaEscuro = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches; } catch (e) {}
+      return (sistemaEscuro || h >= 19 || h < 7) ? 'dark' : 'light';
+    }
+    function definirTema(modo) {
+      try {
+        if (modo === 'auto') localStorage.removeItem('tema');
+        else localStorage.setItem('tema', modo);
+      } catch (e) {}
+      const efetivo = modo === 'auto' ? temaAutomatico() : modo;
+      if (document.documentElement.getAttribute('data-theme') !== efetivo) {
+        document.documentElement.setAttribute('data-theme', efetivo);
+        pintarBotaoTema();
+        atualizarThemeTokens();
+        try {
+          if (dashboardAnalyticsCache && document.getElementById('dashboard').classList.contains('active')) {
+            renderDashboardAnalytics(dashboardAnalyticsCache);
+          }
+        } catch (err) { console.warn('Redesenho após trocar tema:', err); }
+      }
+      pintarOpcoesTema();
+    }
+    function pintarOpcoesTema() {
+      const modo = modoTemaAtual();
+      document.querySelectorAll('#temaOpcoes button').forEach(b => b.classList.toggle('ativa', b.getAttribute('data-tema') === modo));
+    }
+    function sincronizarOpcaoSina() {
+      const cb = document.getElementById('optMostrarSina');
+      if (!cb) return;
+      let oculta = false;
+      try { oculta = localStorage.getItem('sinaOculta') === '1'; } catch (e) {}
+      cb.checked = !oculta;
+    }
+    function restaurarPadroesAjustes() {
+      if (!window.confirm('Voltar todos os parâmetros do algoritmo para os valores padrão? Seu histórico não é afetado.')) return;
+      run('apiGetDefaultSettings', {}, function(res) {
+        const padrao = Object.assign({}, res.settings || {});
+        preencherFormAjustes(padrao);
+        atualizarRetencaoUI();
+        salvarAjustes();
+      }, function(err) { toast('Não foi possível restaurar: ' + err, 'error'); });
+    }
+
+    // =====================================================================
     // CORES DAS ÁREAS
     // =====================================================================
     function corHex(v) {
@@ -11514,11 +11736,13 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
     function loadAjustes() {
       try { carregarEstrutura(); } catch (e) { console.warn('estrutura:', e); }
       try { renderCoresAreas(); } catch (e) { console.warn('cores:', e); }
+      try { iniciarAbasAjustes(); } catch (e) { console.warn('abas ajustes:', e); }
       setLoading(true);
       google.script.run
         .withSuccessHandler(function(settings) {
           currentSettings = settings;
           preencherFormAjustes(settings);
+          try { atualizarRetencaoUI(); } catch (e) {}
           updatePlannerControls();
           setLoading(false);
           if (visibilityTableBody) {

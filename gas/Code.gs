@@ -534,6 +534,11 @@ function apiGetSettings() {
   }
 }
 
+// Valores padrão do algoritmo, para o botão "Restaurar padrões" dos Ajustes.
+function apiGetDefaultSettings() {
+  return { ok: true, settings: Object.assign({}, DEFAULT_SETTINGS) };
+}
+
 function apiSaveSettings(obj) {
   let lock = null;
   try {
