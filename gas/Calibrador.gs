@@ -514,7 +514,12 @@ function calibAnaliseModelo_(ctx) {
     apos.forEach(function (r) { qa += r.total; pa += r.p * r.total; aa += r.acertos; });
     aposRem = { n: apos.length, pMed: pa / qa, accMed: aa / qa };
   }
+  let beta = NaN;
+  if (typeof recalibracaoPrevisao_ === 'function') {
+    try { beta = recalibracaoPrevisao_(readSheetData(SHEET_NAMES.REVISAO_LOG)).beta; } catch (e) { beta = NaN; }
+  }
   return {
+    beta: beta,
     aposRem: aposRem,
     n: rows.length, pMed: pMed, accMed: accMed, vies: accMed - pMed, se: g.se,
     brier: brier / q, brierBase: brierBase / q,
@@ -718,8 +723,9 @@ function calibSugerirModelo_(ctx, cal, geral, out) {
     txt += 'Sem ajuste recomendado.';
   }
   if (isFinite(cal.habilidade) && cal.habilidade < 0) {
-    txt += ' Hoje a previsão erra mais do que se dissesse sempre a sua média: o "R% hoje" da fila não está separando temas fortes de fracos. ' +
-      'É um ponto do modelo de previsão, não de configuração.';
+    txt += ' A previsão crua do modelo erra mais do que se dissesse sempre a sua média: ela não separa temas fortes de fracos. ' +
+      'Por isso a fila mostra o acerto previsto recalibrado pelo seu acerto recente (β atual ' +
+      (isFinite(cal.beta) ? cal.beta.toFixed(2) : '0') + ': quanto da previsão crua ainda entra no número). É um ponto do modelo, não de configuração.';
   } else if (isFinite(cal.inclinacao) && cal.inclinacao < 0.3) {
     txt += ' Inclinação baixa é esperada: com ~5–6 questões por bloco, a maior parte da variação entre blocos é sorte.';
   }

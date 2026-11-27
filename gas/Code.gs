@@ -3414,6 +3414,72 @@ function predictedAccuracy(tDias, estabilidade, shape, settings) {
   return clamp(piso + (1 - piso) * R, 0.01, 0.99);
 }
 
+/**
+ * PREVISÃO RECALIBRADA (o "acerto previsto" que aparece na fila).
+ *
+ * Backtest no histórico real (27/11/2026, 352 revisões desde jun/2026): o
+ * acerto nas revisões fica em ~75% em qualquer intervalo até ~1 mês, em
+ * qualquer estabilidade e em qualquer t/S. A previsão crua do modelo
+ * (predictedAccuracy) errou mais do que dizer sempre a média (log-loss 0,62 x
+ * 0,57) e tinha inclinação ~0. Mexer no peso da rememoração ou no S inicial não
+ * mudou isso.
+ *
+ * Então o número exibido passa a ser recalibrado:
+ *   base  = acerto recente do tema (120 d) encolhido para o acerto recente geral (60 d)
+ *   p     = base + β · (previsão do modelo − média das previsões)
+ * com β = inclinação real "acerto x previsão crua" nas últimas 150 revisões,
+ * limitada a [0, 1]. Se um dia o modelo passar a separar temas, β sobe sozinho
+ * e o número volta a variar com ele. A previsão CRUA continua sendo gravada em
+ * p_prev, para o Calibrador e o dashboard seguirem avaliando o modelo.
+ */
+function recalibracaoPrevisao_(revisaoLogRows) {
+  const DIA = 24 * 3600 * 1000;
+  const hoje = agoraEstudo_();
+  const linhas = (revisaoLogRows || []).filter(r => r && r.alvo && !ehRememoracaoRow(r))
+    .map(r => {
+      const total = parseFloat(r.total), acertos = parseFloat(r.acertos), p = parseFloat(r.p_prev);
+      return { alvo: r.alvo, d: parseSheetDate(r.data), total, acertos, p };
+    })
+    .filter(r => r.d && isFinite(r.total) && r.total > 0 && isFinite(r.acertos))
+    .sort((a, b) => a.d - b.d);
+
+  let q60 = 0, a60 = 0, qv = 0, av = 0;
+  const porAlvo = {};
+  linhas.forEach(r => {
+    const ac = clamp(r.acertos, 0, r.total);
+    qv += r.total; av += ac;
+    const dias = (hoje - r.d) / DIA;
+    if (dias <= 60) { q60 += r.total; a60 += ac; }
+    if (dias <= 120) {
+      const o = porAlvo[r.alvo] || (porAlvo[r.alvo] = { q: 0, a: 0 });
+      o.q += r.total; o.a += ac;
+    }
+  });
+  const mu = q60 >= 20 ? a60 / q60 : (qv > 0 ? av / qv : 0.75);
+
+  const ult = linhas.filter(r => isFinite(r.p) && r.p > 0 && r.p < 1).slice(-150);
+  let beta = 0, pm = null;
+  if (ult.length >= 30) {
+    let w = 0, sp = 0, sa = 0;
+    ult.forEach(r => { w += r.total; sp += r.total * r.p; sa += r.total * (r.acertos / r.total); });
+    pm = sp / w;
+    const am = sa / w;
+    let sxy = 0, sxx = 0;
+    ult.forEach(r => { const x = r.p - pm; sxy += r.total * x * (r.acertos / r.total - am); sxx += r.total * x * x; });
+    beta = sxx > 0 ? clamp(sxy / sxx, 0, 1) : 0;
+  }
+  return { mu, porAlvo, beta, pm, n: linhas.length };
+}
+
+function previsaoRecalibrada_(rc, alvo, pModelo) {
+  if (!rc) return isFinite(pModelo) ? pModelo : null;
+  const M = 40;   // força do encolhimento para a média geral (em questões)
+  const t = rc.porAlvo[alvo] || { q: 0, a: 0 };
+  const base = (t.a + M * rc.mu) / (t.q + M);
+  const desvio = isFinite(pModelo) && rc.pm !== null ? pModelo - rc.pm : 0;
+  return clamp(base + rc.beta * desvio, 0.05, 0.98);
+}
+
 function calcStability(theta0, theta1, theta2, competencia, difNorm) {
   // ln(S) = θ0 + θ1·competência + θ2·difNorm
   const lnS = theta0 + theta1 * competencia + theta2 * difNorm;
@@ -4807,6 +4873,7 @@ function apiMakeReviewToday(payload) {
     const reviewHojeData = readSheetData(SHEET_NAMES.REVER_HOJE);
     const revisaoLogData = readSheetData(SHEET_NAMES.REVISAO_LOG);
     const residualStats = computeResidualStats(revisaoLogData);
+    const recal = recalibracaoPrevisao_(revisaoLogData);
 
     // Primeira revisão de um tema (nenhuma linha no REVISAO_LOG) é rememoração
     // ativa: sem questões e fora do orçamento do dia — a não ser que o usuário
@@ -4922,6 +4989,8 @@ function apiMakeReviewToday(payload) {
       }
 
       const recallHoje = Math.exp(-diasDesdeUltima / Math.max(1, S));
+      const kItem = asBoolean(settings.useWeibull) ? getWeibullShape(parts.area, settings) : 1;
+      const acertoPrevisto = previsaoRecalibrada_(recal, alvo, predictedAccuracy(diasDesdeUltima, S, kItem, settings));
       const baseRecall = clamp(1 - recallHoje, 0, 1);
 
       let tempoMedioSeg = statsRow ? toFiniteOrNull(statsRow.tempo_medio, null) : null;
@@ -4979,6 +5048,7 @@ function apiMakeReviewToday(payload) {
           attentionZ: attentionInfo.z,
           S,
           Rhoje: recallHoje,
+          acertoPrevisto,
           overdue: overdueValor,
           atrasoDias,
           tempoEstMin,
@@ -5089,6 +5159,7 @@ function apiMakeReviewToday(payload) {
       attentionZ: item.attentionZ,
       S: item.S,
       Rhoje: item.Rhoje,
+      acertoPrevisto: item.acertoPrevisto,
       overdue: item.overdue,
       atrasoDias: item.atrasoDias,
       tempoEstMin: item.tempoEstMin,

@@ -10160,7 +10160,12 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
         const partes = (i.area || i.subarea) ? { subarea: i.subarea } : parseAlvoParts(i.alvo || '');
         return partes.subarea || i.alvo || 'esse tema';
       }
-      function recallDe(i) { const r = Number(i && i.Rhoje); return isFinite(r) ? r : NaN; }
+      // acerto previsto recalibrado (ver previsaoRecalibrada_ no Code.gs); R cru só como reserva
+      function recallDe(i) {
+        const p = Number(i && i.acertoPrevisto);
+        if (i && i.acertoPrevisto !== undefined && i.acertoPrevisto !== null && isFinite(p)) return p;
+        const r = Number(i && i.Rhoje); return isFinite(r) ? r : NaN;
+      }
       function estabDe(i) { const v = Number(i && (i.S !== undefined && i.S !== null ? i.S : i.estabilidade)); return isFinite(v) ? v : NaN; }
       function metaAtual() {
         const m = Number((currentSettings || {}).retentionTarget);
@@ -10223,7 +10228,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
           if (porRecall.length) {
             const u = porRecall[0];
             const rU = recallDe(u);
-            f.push(`${r.pend.length} na fila. A mais frágil agora é <strong>${esc(nomeItem(u))}</strong>${isFinite(rU) ? ` (recall ~${Math.round(rU * 100)}%)` : ''}.`);
+            f.push(`${r.pend.length} na fila. A mais frágil agora é <strong>${esc(nomeItem(u))}</strong>${isFinite(rU) ? ` (acerto previsto ~${Math.round(rU * 100)}%)` : ''}.`);
           } else if (r.pend.length) {
             f.push(`${r.pend.length} revis${r.pend.length > 1 ? 'ões' : 'ão'} na fila hoje.`);
           } else if (!r.total) {
@@ -11720,12 +11725,15 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
         const memCell = document.createElement('td');
         memCell.className = 'q-num mem-cell';
         const sVal = item.S !== undefined && item.S !== null ? Number(item.S) : Number(item.estabilidade);
+        const pVal = item.acertoPrevisto !== undefined && item.acertoPrevisto !== null ? Number(item.acertoPrevisto) : NaN;
         const rVal = item.Rhoje !== undefined && item.Rhoje !== null ? Number(item.Rhoje) : NaN;
         memCell.innerHTML = `
           <strong>${isFinite(sVal) ? sVal.toFixed(1) + 'd' : '—'}</strong>
-          <span>${isFinite(rVal) ? 'R ' + Math.round(rVal * 100) + '% hoje' : 'estabilidade'}</span>
+          <span>${isFinite(pVal) ? '~' + Math.round(pVal * 100) + '% de acerto' : (isFinite(rVal) ? 'R ' + Math.round(rVal * 100) + '% hoje' : 'estabilidade')}</span>
         `;
-        memCell.title = 'S = estabilidade estimada (dias); R = recall estimado para hoje';
+        memCell.title = isFinite(pVal)
+          ? 'S = estabilidade estimada (dias). Acerto previsto para hoje, recalibrado pelo seu acerto recente nesse tema e no geral.'
+          : 'S = estabilidade estimada (dias); R = recall estimado para hoje';
 
         // ---- 4. Prazo ----
         const prazoCell = document.createElement('td');
