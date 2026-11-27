@@ -3010,6 +3010,23 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
 .ajustes-dobra > summary::before{ content: '▸ '; }
 .ajustes-dobra[open] > summary::before{ content: '▾ '; }
 
+/* ---------- tutorial ---------- */
+.tour-fundo{ position: fixed; inset: 0; z-index: 9000; pointer-events: auto; }
+.tour-fundo.sem-alvo{ background: rgba(10, 10, 30, .55); }
+.tour-foco{ position: fixed; z-index: 9001; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(10, 10, 30, .55), 0 0 0 3px var(--accent); transition: top .25s ease, left .25s ease, width .25s ease, height .25s ease; pointer-events: none; }
+.tour-card{ position: fixed; z-index: 9002; width: min(380px, calc(100vw - 24px)); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.25); padding: 18px 18px 14px; transition: top .25s ease, left .25s ease; }
+.tour-card.centro{ left: 50% !important; top: 50% !important; transform: translate(-50%, -50%); width: min(440px, calc(100vw - 24px)); }
+.tour-cab{ display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.tour-avatar{ width: 40px; height: 40px; flex: 0 0 40px; }
+.tour-cab h3{ margin: 0; font-size: 1.05rem; line-height: 1.25; }
+.tour-texto{ font-size: .9rem; line-height: 1.5; color: var(--ink-soft); margin: 0; }
+.tour-texto b{ color: var(--ink); }
+.tour-rodape{ display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.tour-pontos{ display: flex; gap: 5px; margin-right: auto; }
+.tour-pontos i{ width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+.tour-pontos i.on{ background: var(--accent); width: 18px; border-radius: 4px; }
+.tour-pular{ background: none; border: 0; font: inherit; font-size: .82rem; color: var(--ink-faint); cursor: pointer; padding: 6px 4px; }
+
 /* ---------- cores das áreas ---------- */
 .cores-areas-lista{ display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-top: 12px; }
 .cor-area-item{ display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
@@ -4074,6 +4091,13 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
         <h2>Relatório de Diagnóstico</h2>
         <p class="helper-text">Reúne seus dados de estudo — acertos, consistência, áreas fortes e pontos de atenção — em um resumo só seu, gerado na hora.</p>
         <button class="btn btn-primary" onclick="gerarDiagnostico()">Gerar meu diagnóstico</button>
+      </div>
+
+      <div class="card">
+        <span class="eyebrow">Ajuda</span>
+        <h2>Tutorial</h2>
+        <p class="helper-text">Um tour de 1 minuto pelas partes principais do app, guiado pela Sina.</p>
+        <button class="btn btn-secondary" onclick="Tutorial.abrir()">Ver tutorial</button>
       </div>
       </section>
 
@@ -6693,6 +6717,7 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
         if (res && res.ok && Array.isArray(res.areas)) {
           areasAtivasLista = res.areas.filter(a => a && a.area);
           pintarAreasAtivas();
+          if (!areasAtivasLista.length) setTimeout(() => { try { Tutorial.talvezAbrirParaNovato(); } catch (e) {} }, 1200);
         }
       }, function(err) {
         console.warn('Não foi possível carregar as áreas ativas:', err);
@@ -7526,6 +7551,9 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
             etapaInit('tema', pintarBotaoTema);
             etapaInit('areas ativas', carregarAreasAtivas);
             etapaInit('cores das areas', carregarCoresAreas);
+            etapaInit('tutorial', function() {
+              if (/[?&]tutorial=1\b/.test(location.search)) setTimeout(() => Tutorial.abrir(), 800);
+            });
           } else {
             toast('Erro ao inicializar: ' + result.error, 'error');
           }
@@ -10448,6 +10476,172 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
       }, function(err) { toast('Erro: ' + err, 'error'); });
     }
 
+
+    // =====================================================================
+    // TUTORIAL — tour guiado pela Sina. Abre sozinho para conta nova (sem
+    // nenhuma área); depois, em Ajustes → Perfil → "Ver tutorial" ou ?tutorial=1.
+    // =====================================================================
+    const Tutorial = (function() {
+      const AVATAR = '<svg class="tour-avatar" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="tourG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4F46E5"/><stop offset="1" stop-color="#8B5CF6"/></linearGradient></defs><path d="M55 7c20.5 1.5 37.5 17.2 36.4 41.5-1 22.6-15.8 38.9-37.7 42.6C30.6 95 8.8 80.3 6.6 56.2 4.4 31.9 25.4 4.8 55 7z" fill="url(#tourG)"/><ellipse cx="39.5" cy="53" rx="6.6" ry="8.8" fill="#fff"/><ellipse cx="63" cy="53" rx="6.6" ry="8.8" fill="#fff"/></svg>';
+      const PASSOS = [
+        { titulo: 'Oi! Eu sou a Sina 👋',
+          texto: 'Eu organizo as suas revisões para você lembrar do que estudou <b>sem revisar tudo todo dia</b>. Você faz questões, me conta como foi, e eu calculo quando cada tema precisa voltar. Vou te mostrar como funciona em 1 minuto.' },
+        { pagina: 'sessaoHoje', alvo: '#btnToggleLancarBloco',
+          titulo: '1. Estudou um tema novo? Lance aqui',
+          texto: 'Depois de fazer questões de um tema pela primeira vez, clique em <b>Lançar bloco novo</b> e informe a <b>área</b> (ex.: PED), o <b>tema</b> (ex.: diarreias), quantas questões fez e quantas acertou. A partir daí eu cuido das revisões desse tema.' },
+        { pagina: 'sessaoHoje', alvo: '#flowStepHojeFila',
+          titulo: '2. Todo dia, comece por aqui',
+          texto: 'Aqui você vê quantas revisões tem hoje. Escolha <b>quantas questões quer fazer</b> no total e clique em <b>Gerar lista</b>: eu divido essas questões entre os temas que mais precisam.' },
+        { pagina: 'sessaoHoje', alvo: '#queueCard',
+          titulo: '3. Revise e me conte como foi',
+          texto: 'Faça as questões sugeridas de cada tema (no banco de questões que você já usa) e clique em <b>Concluir</b> para registrar quantas acertou. Foi bem? O tema volta mais tarde. Errou bastante? Ele volta logo.' },
+        { pagina: 'sessaoHoje', alvo: '#flowStepRelampago',
+          titulo: '4. Antes de dormir: Relâmpago',
+          texto: 'Escreva frases curtas com o que você errou ou não pode esquecer. À noite, releia tudo aqui em 1–2 minutos: ler antes de dormir ajuda a fixar.' },
+        { alvo: '.tab[data-page="dashboard"]',
+          titulo: '5. Acompanhe a evolução',
+          texto: 'No <b>Dashboard</b> você vê seu acerto por área, quantas questões já fez, os temas mais frágeis e o resultado dos simulados.' },
+        { alvo: '.tab[data-page="ajustes"]',
+          titulo: '6. Do seu jeito',
+          texto: 'Em <b>Ajustes → Meu estudo</b> você escolhe o quanto quer lembrar e quantas questões de revisão fazer por dia. Também dá para marcar folgas sem perder a sequência.' },
+        { alvo: '#sina',
+          titulo: 'Eu fico aqui no canto',
+          texto: 'Vou te dando dicas conforme você estuda. Se eu atrapalhar, dá para me esconder em Ajustes → Aparência.' },
+        { titulo: 'Pronto para começar?',
+          texto: 'O primeiro passo é lançar o primeiro tema que você estudou. Quanto mais você lançar, melhor eu fico em prever o que você vai esquecer.',
+          fim: true }
+      ];
+      let i = 0, els = null, ativo = false;
+
+      function montar() {
+        if (els) return;
+        const fundo = document.createElement('div'); fundo.className = 'tour-fundo';
+        const foco = document.createElement('div'); foco.className = 'tour-foco';
+        const card = document.createElement('div'); card.className = 'tour-card'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true');
+        document.body.appendChild(fundo); document.body.appendChild(foco); document.body.appendChild(card);
+        els = { fundo, foco, card };
+        fundo.addEventListener('click', e => e.stopPropagation());
+        document.addEventListener('keydown', teclas);
+        window.addEventListener('resize', posicionar);
+        window.addEventListener('scroll', posicionar, true);
+      }
+      function desmontar() {
+        if (!els) return;
+        document.removeEventListener('keydown', teclas);
+        window.removeEventListener('resize', posicionar);
+        window.removeEventListener('scroll', posicionar, true);
+        els.fundo.remove(); els.foco.remove(); els.card.remove();
+        els = null;
+      }
+      function teclas(e) {
+        if (!ativo) return;
+        if (e.key === 'Escape') fechar();
+        else if (e.key === 'ArrowRight') ir(1);
+        else if (e.key === 'ArrowLeft') ir(-1);
+      }
+      function alvoVisivel(sel) {
+        if (!sel) return null;
+        const el = document.querySelector(sel);
+        if (!el || el.hidden) return null;
+        const r = el.getBoundingClientRect();
+        return (r.width > 0 && r.height > 0) ? el : null;
+      }
+      function posicionar() {
+        if (!els || !ativo) return;
+        const p = PASSOS[i];
+        const el = alvoVisivel(p.alvo);
+        const { foco, card, fundo } = els;
+        if (!el) {
+          foco.style.display = 'none';
+          fundo.classList.add('sem-alvo');
+          card.classList.add('centro');
+          card.style.top = ''; card.style.left = '';
+          return;
+        }
+        fundo.classList.remove('sem-alvo');
+        card.classList.remove('centro');
+        foco.style.display = 'block';
+        const r = el.getBoundingClientRect();
+        const m = 6;
+        foco.style.top = (r.top - m) + 'px'; foco.style.left = (r.left - m) + 'px';
+        foco.style.width = (r.width + 2 * m) + 'px'; foco.style.height = (r.height + 2 * m) + 'px';
+        const cw = card.offsetWidth, ch = card.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+        let top, left;
+        if (r.right + 16 + cw < vw && r.height < vh * 0.6 && r.width < vw * 0.35) { // ao lado (itens da barra lateral)
+          left = r.right + 18; top = Math.min(Math.max(12, r.top + r.height / 2 - ch / 2), vh - ch - 12);
+        } else if (r.bottom + 14 + ch < vh) { // abaixo
+          top = r.bottom + 14; left = Math.min(Math.max(12, r.left), vw - cw - 12);
+        } else if (r.top - 14 - ch > 0) { // acima
+          top = r.top - 14 - ch; left = Math.min(Math.max(12, r.left), vw - cw - 12);
+        } else { // não cabe: canto inferior
+          top = vh - ch - 12; left = Math.max(12, (vw - cw) / 2);
+        }
+        card.style.top = top + 'px'; card.style.left = left + 'px';
+      }
+      function render() {
+        const p = PASSOS[i];
+        if (p.pagina && typeof switchPage === 'function') {
+          const pg = document.getElementById(p.pagina);
+          if (pg && !pg.classList.contains('active')) switchPage(p.pagina);
+        }
+        const el = alvoVisivel(p.alvo);
+        if (el) el.scrollIntoView({ block: 'center', behavior: 'instant' in document.documentElement.style ? 'instant' : 'auto' });
+        const pontos = PASSOS.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('');
+        const ultimo = i === PASSOS.length - 1;
+        els.card.innerHTML = `
+          <div class="tour-cab">${AVATAR}<h3>${p.titulo}</h3></div>
+          <p class="tour-texto">${p.texto}</p>
+          <div class="tour-rodape">
+            <div class="tour-pontos">${pontos}</div>
+            ${ultimo ? '' : '<button type="button" class="tour-pular" data-acao="pular">Pular</button>'}
+            ${i > 0 ? '<button type="button" class="btn btn-ghost btn-small" data-acao="voltar">Voltar</button>' : ''}
+            <button type="button" class="btn btn-primary btn-small" data-acao="${ultimo ? 'comecar' : 'proximo'}">${ultimo ? 'Lançar meu primeiro tema' : (i === 0 ? 'Começar' : 'Próximo')}</button>
+          </div>`;
+        els.card.querySelectorAll('[data-acao]').forEach(b => b.addEventListener('click', () => {
+          const a = b.getAttribute('data-acao');
+          if (a === 'proximo') ir(1);
+          else if (a === 'voltar') ir(-1);
+          else if (a === 'pular') fechar();
+          else if (a === 'comecar') { fechar(); comecarPrimeiroTema(); }
+        }));
+        requestAnimationFrame(() => { posicionar(); requestAnimationFrame(posicionar); });
+        const btn = els.card.querySelector('.btn-primary');
+        if (btn) btn.focus({ preventScroll: true });
+      }
+      function ir(d) {
+        const n = i + d;
+        if (n < 0 || n >= PASSOS.length) return;
+        i = n; render();
+      }
+      function comecarPrimeiroTema() {
+        if (typeof switchPage === 'function') switchPage('sessaoHoje');
+        const wrap = document.getElementById('lancarBlocoHojeWrap');
+        if (wrap && wrap.classList.contains('is-hidden') && typeof toggleLancarBlocoHoje === 'function') toggleLancarBlocoHoje();
+        setTimeout(() => {
+          const area = document.getElementById('blocoArea');
+          if (area) { area.scrollIntoView({ block: 'center' }); area.focus(); }
+        }, 150);
+      }
+      function abrir() {
+        if (ativo) return;
+        ativo = true; i = 0;
+        montar(); render();
+      }
+      function fechar() {
+        ativo = false;
+        try { localStorage.setItem('tutorialVisto', '1'); } catch (e) {}
+        desmontar();
+      }
+      function talvezAbrirParaNovato() {
+        let visto = false;
+        try { visto = localStorage.getItem('tutorialVisto') === '1'; } catch (e) {}
+        if (visto || ativo) return;
+        if (!Array.isArray(areasAtivasLista) || areasAtivasLista.length > 0) return;
+        if (Array.isArray(ultimosItensHero) && ultimosItensHero.length > 0) return;
+        abrir();
+      }
+      return { abrir, fechar, talvezAbrirParaNovato };
+    })();
 
     // =====================================================================
     // AJUSTES — abas e controles simples
