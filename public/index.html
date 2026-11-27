@@ -3015,7 +3015,7 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
 .tour-fundo{ position: fixed; inset: 0; z-index: 19000; pointer-events: auto; }
 .tour-fundo.sem-alvo{ background: rgba(10, 10, 30, .55); }
 .tour-foco{ position: fixed; z-index: 19001; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(10, 10, 30, .55), 0 0 0 3px var(--accent); transition: top .25s ease, left .25s ease, width .25s ease, height .25s ease; pointer-events: none; }
-.tour-card{ position: fixed; z-index: 19002; width: min(380px, calc(100vw - 24px)); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.25); padding: 18px 18px 14px; transition: top .25s ease, left .25s ease; }
+.tour-card{ position: fixed; z-index: 19002; width: min(400px, calc(100vw - 24px)); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.25); padding: 18px 18px 14px; transition: top .25s ease, left .25s ease; }
 .tour-card.centro{ left: 50% !important; top: 50% !important; transform: translate(-50%, -50%); width: min(440px, calc(100vw - 24px)); }
 .tour-cab{ display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .tour-avatar{ width: 40px; height: 40px; flex: 0 0 40px; }
@@ -3027,6 +3027,8 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
 .tour-pontos i{ width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
 .tour-pontos i.on{ background: var(--accent); width: 18px; border-radius: 4px; }
 body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 19003; background: #F59E0B; color: #1B1A3A; font-weight: 800; font-size: .8rem; padding: 6px 14px; border-radius: 999px; box-shadow: 0 6px 18px rgba(0,0,0,.2); pointer-events: none; }
+.tour-ciencia{ margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--accent-softer); border: 1px solid var(--accent-soft); font-size: .82rem; line-height: 1.5; color: var(--ink-soft); }
+.tour-ciencia strong{ display: block; color: var(--ink); font-size: .8rem; margin-bottom: 3px; }
 .tour-pular{ background: none; border: 0; font: inherit; font-size: .82rem; color: var(--ink-faint); cursor: pointer; padding: 6px 4px; }
 
 /* ---------- cores das áreas ---------- */
@@ -3309,7 +3311,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
             </div>
             <div id="relampagoLista" class="drawer-content" style="padding:0; gap:8px;"></div>
             <p class="helper-text" style="margin-top:14px; font-size: 0.74rem;">
-              🌙 Uma releitura de 1–2 minutos pouco antes de dormir reforça a consolidação (Malloggi et al., 2026). Não grava nada no histórico.
+              🌙 Uma releitura de 1–2 minutos pouco antes de dormir ajuda o sono a consolidar o que você estudou (Gais, Lucas & Born, 2006). Não grava nada no histórico.
             </p>
           </section>
         </div>
@@ -10503,6 +10505,14 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
         const ac = document.getElementById('modalAcertos');
         if (ac) ac.value = String(Math.max(1, Math.round(Number(item.questoesSugeridas) * 0.8)));
       }
+      function abrirRememoracaoExemplo() {
+        const base = Array.isArray(reviewQueue) && reviewQueue.length ? reviewQueue[0] : {};
+        const item = Object.assign({}, base, { alvo: 'PED::Asma', area: 'PED', subarea: 'Asma', tipo: 'rememoracao_ativa', isPrimeiraRevisao: true, questoesSugeridas: 0 });
+        if (typeof abrirReviewModal !== 'function') return;
+        abrirReviewModal(item);
+        const obs = document.getElementById('modalRememoracaoObs');
+        if (obs) obs.value = 'Crise: SABA a cada 20 min na 1ª hora + corticoide oral cedo. Tórax silencioso = gravidade. Esqueci a dose do magnésio.';
+      }
       function fecharModalExemplo() {
         if (typeof fecharReviewModal === 'function') { try { fecharReviewModal(); } catch (e) {} }
       }
@@ -10521,20 +10531,25 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
         { pagina: 'sessaoHoje', alvo: '#reviewModal', antes: abrirModalExemplo, depois: fecharModalExemplo,
           titulo: '4. Conte como foi',
           texto: 'Ao concluir, você informa <b>quantas acertou</b>. Foi bem? O tema volta daqui a mais tempo. Errou bastante? Ele volta logo. Dá para anotar o que errou, e isso aparece no Relâmpago à noite.' },
+        { pagina: 'sessaoHoje', alvo: '#reviewModal', antes: abrirRememoracaoExemplo, depois: fecharModalExemplo,
+          titulo: '5. A primeira revisão é diferente',
+          texto: 'No dia seguinte a um tema novo, ele volta como <b>rememoração ativa</b>, sem questões: sem olhar nada, você escreve ou fala tudo o que lembra. Depois confere no material e marca se lembrou <b>bem, metade ou pouco</b>. O que você anotar aqui aparece no Relâmpago à noite.',
+          ciencia: 'Puxar a informação da memória fixa mais do que reler. Num estudo clássico, quem praticou lembrar sozinho reteve bem mais, uma semana depois, do que quem só releu o texto (Roediger & Karpicke, 2006). E fazer isso já no dia seguinte segura o tema na fase em que a gente mais esquece.' },
         { pagina: 'sessaoHoje', alvo: '#flowStepRelampago',
-          titulo: '5. Antes de dormir: Relâmpago',
-          texto: 'Aqui aparece tudo o que você estudou hoje, com as <b>frases</b> que você escreveu sobre os erros. Reler isso em 1–2 minutos antes de dormir ajuda a fixar.' },
+          titulo: '6. Antes de dormir: Relâmpago',
+          texto: 'Aqui aparece tudo o que você estudou hoje, com as <b>frases</b> que você escreveu sobre os erros. São 1–2 minutos de releitura antes de dormir.',
+          ciencia: 'O sono consolida o que foi estudado pouco antes dele. Em um estudo, quem estudou e dormiu logo em seguida lembrou mais do que quem passou mais tempo acordado antes de dormir (Gais, Lucas & Born, 2006). Por isso a revisão curta dos seus erros fica para a noite, e não para a manhã seguinte.' },
         { pagina: 'dashboard', alvo: '.dash-hero',
-          titulo: '6. Acompanhe a evolução',
+          titulo: '7. Acompanhe a evolução',
           texto: 'No <b>Dashboard</b> você vê o acerto recente, quantas questões já fez, os dias seguidos de estudo e as revisões que vêm por aí.' },
         { pagina: 'dashboard', alvo: '#areaDetailList',
-          titulo: '7. Onde você está melhor e pior',
+          titulo: '8. Onde você está melhor e pior',
           texto: 'Cada área tem um card com o acerto de vida, o da janela recente e quantos temas estão atrasados. O traço na barra é a sua meta.' },
         { pagina: 'dashboard', alvo: '#simuladosCard',
-          titulo: '8. Simulados',
+          titulo: '9. Simulados',
           texto: 'Fez um simulado? Lance o número de questões e de acertos por área. Ele conta nas suas estatísticas, mas não mexe nas revisões, e aqui você vê a evolução de um simulado para outro.' },
         { pagina: 'sessaoHoje', alvo: '.tab[data-page="ajustes"]',
-          titulo: '9. Do seu jeito',
+          titulo: '10. Do seu jeito',
           texto: 'Em <b>Ajustes → Meu estudo</b> você escolhe o quanto quer lembrar e quantas questões de revisão fazer por dia. Também dá para marcar folgas sem perder a sequência.' },
         { pagina: 'sessaoHoje', alvo: '#sina',
           titulo: 'Eu fico aqui no canto',
@@ -10673,6 +10688,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
         els.card.innerHTML = `
           <div class="tour-cab">${AVATAR}<h3>${p.titulo}</h3></div>
           <p class="tour-texto">${p.texto}</p>
+          ${p.ciencia ? `<div class="tour-ciencia"><strong>🔬 Por que funciona</strong>${p.ciencia}</div>` : ''}
           <div class="tour-rodape">
             <div class="tour-pontos">${pontos}</div>
             ${ultimo ? '' : '<button type="button" class="tour-pular" data-acao="pular">Pular</button>'}
