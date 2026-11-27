@@ -9,6 +9,7 @@
   'use strict';
 
   let sb = null;
+  let jaPediuSenha = false;
   let liberar;
   const pronto = new Promise(r => { liberar = r; });
   let liberado = false;
@@ -179,6 +180,7 @@
   #pl-login .pl-msg.ok{color:var(--success,#2e7d4f)}
   .pl-conta-linha{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
   .pl-conta-linha input[type=email]{flex:1 1 220px}
+  .pl-link-mini{background:none;border:0;padding:0;font:inherit;font-size:.8rem;color:var(--accent,#4F46E5);cursor:pointer;text-decoration:underline}
   .pl-convites{margin-top:10px;font-size:.82rem;color:var(--ink-soft,#4a5260);display:flex;flex-direction:column;gap:4px}
   `;
 
@@ -306,11 +308,12 @@
         <div class="helper-text" id="pl-import-msg"></div>
         <div id="pl-admin" style="display:none;">
           <h3 style="margin-top:18px;">Convidar</h3>
-          <p class="helper-text">Só e-mails convidados conseguem criar conta.</p>
+          <p class="helper-text">A pessoa recebe um e-mail com o link para entrar e criar a senha. Só e-mails convidados conseguem criar conta.</p>
           <div class="pl-conta-linha">
             <input type="email" id="pl-convite-email" placeholder="email@exemplo.com">
             <button type="button" class="btn btn-primary btn-small" id="pl-convidar">Convidar</button>
           </div>
+          <div class="helper-text" id="pl-convite-msg" style="margin-top:6px;"></div>
           <div class="pl-convites" id="pl-convites"></div>
         </div>
       </div>`);
@@ -354,14 +357,30 @@
     }
   }
 
+  async function enviarConvite(email) {
+    const r = await fetch('/api/convidar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (await tokenAtual()) },
+      body: JSON.stringify({ email })
+    });
+    const corpo = await r.json().catch(() => ({}));
+    if (!r.ok || corpo.erro) throw new Error(corpo.erro || ('Erro ' + r.status));
+    return corpo.resultado || {};
+  }
+
   async function convidar() {
     const campo = document.getElementById('pl-convite-email');
+    const saida = document.getElementById('pl-convite-msg');
     const email = campo.value.trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { alert('E-mail inválido.'); return; }
-    const { data } = await sb.auth.getSession();
-    const { error } = await sb.from('convites').insert({ email, convidado_por: data.session.user.id });
-    if (error && !/duplicate/i.test(error.message)) { alert('Não foi possível convidar: ' + error.message); return; }
-    campo.value = '';
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { saida.textContent = 'E-mail inválido.'; return; }
+    saida.textContent = 'Enviando convite…';
+    try {
+      const r = await enviarConvite(email);
+      saida.textContent = r.enviado ? `Convite enviado para ${email}.` : (r.motivo || 'Convite registrado.');
+      campo.value = '';
+    } catch (e) {
+      saida.textContent = 'Não foi possível convidar: ' + e.message;
+    }
     listarConvites();
   }
 
@@ -370,7 +389,16 @@
     const { data, error } = await sb.from('convites').select('email, usado_em').order('criado_em', { ascending: false });
     if (error) { box.textContent = error.message; return; }
     box.innerHTML = (data || []).map(c =>
-      `<span>${escapar(c.email)} · ${c.usado_em ? 'já entrou' : 'aguardando cadastro'}</span>`).join('') || '<span>Nenhum convite ainda.</span>';
+      `<span>${escapar(c.email)} · ${c.usado_em ? 'já entrou' : 'aguardando cadastro'}${c.usado_em ? '' : ` · <button type="button" class="pl-link-mini" data-reenviar="${escapar(c.email)}">reenviar e-mail</button>`}</span>`).join('') || '<span>Nenhum convite ainda.</span>';
+    box.querySelectorAll('[data-reenviar]').forEach(b => b.addEventListener('click', async () => {
+      const email = b.getAttribute('data-reenviar');
+      const saida = document.getElementById('pl-convite-msg');
+      saida.textContent = 'Reenviando…';
+      try {
+        const r = await enviarConvite(email);
+        saida.textContent = r.enviado ? `Convite reenviado para ${email}.` : (r.motivo || 'Convite registrado.');
+      } catch (e) { saida.textContent = 'Falhou: ' + e.message; }
+    }));
   }
 
   function escapar(s) {
@@ -380,6 +408,40 @@
   // ---------------------------------------------------------------------------
   // Início
   // ---------------------------------------------------------------------------
+  // Chegou pelo link do e-mail (convite ou "esqueci a senha")? O Supabase põe
+  // type=invite / type=recovery no endereço; lemos antes de ele limpar a URL.
+  const chegouPorLink = (/type=(invite|recovery)/.exec(location.hash + location.search) || [])[1] || null;
+
+  function pedirNovaSenha(tipo) {
+    montarLogin();
+    const box = document.getElementById('pl-login');
+    const antigo = box.querySelector('form');
+    const form = antigo.cloneNode(false); // sem os eventos do formulário de login
+    antigo.replaceWith(form);
+    form.innerHTML = `
+      <img src="/marca/sina-logo.svg" alt="Sina" class="pl-logo pl-logo-claro"><img src="/marca/sina-logo-escuro.svg" alt="Sina" class="pl-logo pl-logo-escuro">
+      <p class="pl-sub">${tipo === 'invite' ? 'Bem-vindo! Crie uma senha para entrar das próximas vezes.' : 'Crie uma senha nova.'}</p>
+      <label for="pl-nova">Senha</label>
+      <input id="pl-nova" type="password" autocomplete="new-password" minlength="6" required>
+      <label for="pl-nova2">Repita a senha</label>
+      <input id="pl-nova2" type="password" autocomplete="new-password" minlength="6" required>
+      <button class="pl-btn" type="submit">${tipo === 'invite' ? 'Criar senha e entrar' : 'Salvar senha'}</button>
+      <div class="pl-msg" id="pl-msg"></div>`;
+    box.classList.remove('oculto');
+    form.onsubmit = async ev => {
+      ev.preventDefault();
+      const a = document.getElementById('pl-nova').value, b = document.getElementById('pl-nova2').value;
+      if (a !== b) { msg('As senhas não são iguais.', 'erro'); return; }
+      const btn = form.querySelector('.pl-btn'); btn.disabled = true; msg('Salvando…');
+      const { error } = await sb.auth.updateUser({ password: a });
+      btn.disabled = false;
+      if (error) { msg(traduzirErro(error), 'erro'); return; }
+      history.replaceState(null, '', location.pathname);
+      box.classList.add('oculto');
+      if (!liberado) { liberado = true; liberar(); const { data } = await sb.auth.getSession(); if (data.session) montarCardConta(data.session); }
+    };
+  }
+
   async function iniciar() {
     const cfg = await fetch('/api/config').then(r => r.json());
     if (!cfg.url || !cfg.anonKey) {
@@ -389,12 +451,10 @@
     sb = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
 
     sb.auth.onAuthStateChange(async (evento, sessao) => {
-      if (evento === 'PASSWORD_RECOVERY') {
-        const nova = window.prompt('Digite a nova senha (mínimo 6 caracteres):');
-        if (nova) {
-          const { error } = await sb.auth.updateUser({ password: nova });
-          alert(error ? 'Não foi possível trocar: ' + error.message : 'Senha trocada.');
-        }
+      if (evento === 'PASSWORD_RECOVERY' || (sessao && chegouPorLink && !jaPediuSenha)) {
+        jaPediuSenha = true;
+        pedirNovaSenha(evento === 'PASSWORD_RECOVERY' ? 'recovery' : chegouPorLink);
+        return;
       }
       if (sessao && !liberado) {
         liberado = true;

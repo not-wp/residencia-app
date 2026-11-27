@@ -15,7 +15,13 @@ O mesmo app do Apps Script, agora com login e um banco por usuário.
 |---|---|
 | `SUPABASE_URL` | Project Settings → Data API → Project URL |
 | `SUPABASE_ANON_KEY` | Project Settings → API Keys → chave `anon` / `publishable` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Project Settings → API Keys → chave `service_role` / `secret` (**secreta**: só aqui, nunca no código; usada só para mandar e-mails de convite) |
+| `SITE_URL` (opcional) | endereço público do site, usado no link do convite |
 
 ## Atualizar o app
 
 Para mudar a lógica, edite `gas/Code.gs` como sempre e faça commit: a Vercel publica sozinha.
+
+## E-mails de convite
+
+Modelos em `supabase/email-convite.html` e `supabase/email-recuperar-senha.html` (colar em Authentication → Emails → Templates). Para enviar a qualquer e-mail, configure um SMTP próprio em Authentication → Emails → SMTP Settings.
