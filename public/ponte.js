@@ -128,8 +128,8 @@
     const box = el(`
       <div id="pl-login" class="oculto">
         <form class="pl-card" autocomplete="on">
-          <h1>Revisão Espaçada</h1>
-          <p class="pl-sub">Residência médica · acesso só por convite</p>
+          <h1>Sina</h1>
+          <p class="pl-sub">Revisão espaçada para residência · acesso por convite</p>
           <div class="pl-abas">
             <button type="button" data-modo="entrar" class="ativa">Entrar</button>
             <button type="button" data-modo="criar">Criar conta</button>

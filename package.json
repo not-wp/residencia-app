@@ -1,8 +1,8 @@
 {
-  "name": "residencia-app",
+  "name": "sina",
   "private": true,
   "version": "1.0.0",
-  "description": "Revisão espaçada para residência médica — versão plataforma (Supabase + Vercel)",
+  "description": "Sina — revisão espaçada para residência médica (Supabase + Vercel)",
   "engines": { "node": ">=20" },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0"

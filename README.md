@@ -1,4 +1,4 @@
-# Revisão Espaçada · Residência — plataforma
+# Sina — revisão espaçada para residência
 
 O mesmo app do Apps Script, agora com login e um banco por usuário.
 
