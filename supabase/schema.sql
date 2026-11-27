@@ -329,3 +329,18 @@ alter table public.convites enable row level security;
 drop policy if exists convites_admin on public.convites;
 create policy convites_admin on public.convites for all to authenticated
   using (public.eh_admin()) with check (public.eh_admin());
+
+-- -----------------------------------------------------------------------------
+-- Permissões da API (projetos novos do Supabase não liberam tabelas novas
+-- automaticamente). Quem pode ver cada linha continua sendo decidido pelo RLS.
+-- -----------------------------------------------------------------------------
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on
+  public.log_blocos, public.stats, public.spaced, public.rever_hoje, public.model,
+  public.revisao_log, public.rest_days, public.frases, public.simulados,
+  public.exam_config, public.settings, public.props,
+  public.calibracao_hist, public.calibracao_relatorio, public.convites
+  to authenticated;
+grant select on public.perfis to authenticated;
+grant update (nome) on public.perfis to authenticated;
+grant execute on function public.eh_admin() to authenticated;
