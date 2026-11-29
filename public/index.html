@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Sina · Revisão espaçada para residência</title>
   <link rel="icon" type="image/svg+xml" href="/marca/sina-icone-app.svg">
-  <link rel="apple-touch-icon" href="/marca/sina-icone-app.svg">
+  <link rel="apple-touch-icon" href="/marca/sina-icone-180.png">
   <meta name="theme-color" content="#4F46E5">
   <meta name="apple-mobile-web-app-title" content="Sina">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -251,6 +251,10 @@ button{ font-family: inherit; }
 .brand-mark svg{ width: 20px; height: 20px; }
 
 .brand-text{ display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.brand-logo{ display: block; height: 30px; width: auto; align-self: flex-start; margin: 0 0 6px 0; }
+.brand-logo-escuro{ display: none; }
+:root[data-theme="dark"] .brand-logo-claro{ display: none; }
+:root[data-theme="dark"] .brand-logo-escuro{ display: block; }
 .brand-text strong{
   font-family: var(--font-display);
   font-size: 1.12rem;
@@ -3174,11 +3178,9 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
   <div class="app-shell">
     <aside class="sidebar" id="mainSidebar">
       <div class="brand">
-        <span class="brand-mark">
-          <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M55 7c20.5 1.5 37.5 17.2 36.4 41.5-1 22.6-15.8 38.9-37.7 42.6C30.6 95 8.8 80.3 6.6 56.2 4.4 31.9 25.4 4.8 55 7z" fill="#fff"/><ellipse cx="39.5" cy="53" rx="7.4" ry="9.6" fill="#3730A3"/><ellipse cx="63" cy="53" rx="7.4" ry="9.6" fill="#3730A3"/></svg>
-        </span>
         <div class="brand-text">
-          <strong>Sina</strong>
+          <img class="brand-logo brand-logo-claro" src="/marca/sina-logotipo-gradiente.svg" alt="Sina">
+          <img class="brand-logo brand-logo-escuro" src="/marca/sina-logotipo-branco.svg" alt="Sina">
           <span>Residência médica</span>
         </div>
       </div>

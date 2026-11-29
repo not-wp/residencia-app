@@ -159,7 +159,7 @@
   #pl-login.oculto{display:none}
   #pl-login .pl-card{width:100%;max-width:380px;background:var(--surface,#fff);border:1px solid var(--line,#e5e0d8);
     border-radius:18px;padding:28px 26px;box-shadow:0 20px 60px rgba(0,0,0,.12);color:var(--ink,#1d2430)}
-  #pl-login .pl-logo{height:46px;display:block;margin:0 0 8px -2px}
+  #pl-login .pl-logo{height:38px;width:auto;display:block;margin:0 0 10px 0}
   #pl-login .pl-logo-escuro{display:none}
   :root[data-theme="dark"] #pl-login .pl-logo-claro{display:none}
   :root[data-theme="dark"] #pl-login .pl-logo-escuro{display:block}
