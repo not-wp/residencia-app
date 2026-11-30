@@ -12,6 +12,22 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <!-- Abertura: esconde o app até a ponte saber se há sessão (evita piscar a Sessão de Hoje antes do login) -->
+  <script>document.documentElement.classList.add('sina-boot');</script>
+  <style>
+    html.sina-boot body > *:not(#pl-login):not(#sina-splash){ visibility: hidden !important; }
+    #sina-splash{ position: fixed; inset: 0; z-index: 99999; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+      background: var(--paper, #F3F4F9); transition: opacity .25s ease; }
+    #sina-splash img{ height: 44px; width: auto; }
+    #sina-splash .sina-splash-escuro{ display: none; }
+    :root[data-theme="dark"] #sina-splash .sina-splash-claro{ display: none; }
+    :root[data-theme="dark"] #sina-splash .sina-splash-escuro{ display: block; }
+    #sina-splash i{ display: inline-block; width: 7px; height: 7px; margin: 0 3px; border-radius: 50%; background: #8B5CF6; opacity: .35; animation: sinaSplash 1s infinite ease-in-out; }
+    #sina-splash i:nth-child(2){ animation-delay: .15s; } #sina-splash i:nth-child(3){ animation-delay: .3s; }
+    @keyframes sinaSplash{ 0%, 100%{ opacity: .3; transform: translateY(0); } 50%{ opacity: 1; transform: translateY(-4px); } }
+    #sina-splash.saindo{ opacity: 0; pointer-events: none; }
+    @media (prefers-reduced-motion: reduce){ #sina-splash i{ animation: none; opacity: .7; } }
+  </style>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
   <script src="/ponte.js"></script>
   <script>
@@ -3169,6 +3185,11 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
 </style>
 </head>
 <body>
+  <div id="sina-splash" aria-hidden="true">
+    <img class="sina-splash-claro" src="/marca/sina-logotipo-gradiente.svg" alt="">
+    <img class="sina-splash-escuro" src="/marca/sina-logotipo-branco.svg" alt="">
+    <div><i></i><i></i><i></i></div>
+  </div>
   <div class="loading-overlay" id="loadingOverlay">
     <div class="spinner"></div>
   </div>

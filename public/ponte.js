@@ -281,9 +281,20 @@
     return t || 'Algo deu errado.';
   }
 
+  // Abertura: o app fica escondido (classe sina-boot no <html>) até sabermos se há sessão.
+  function tirarAbertura() {
+    const sp = document.getElementById('sina-splash');
+    if (sp && !sp.classList.contains('saindo')) { sp.classList.add('saindo'); setTimeout(() => sp.remove(), 300); }
+  }
+  function revelarApp() {
+    document.documentElement.classList.remove('sina-boot');
+    tirarAbertura();
+  }
+
   function mostrarLogin(aviso) {
     montarLogin();
     document.getElementById('pl-login').classList.remove('oculto');
+    tirarAbertura();               // o login aparece; o app continua escondido por trás
     if (aviso) msg(aviso, 'erro');
   }
   function esconderLogin() {
@@ -503,6 +514,7 @@
       <button class="pl-btn" type="submit">${tipo === 'invite' ? 'Criar senha e entrar' : 'Salvar senha'}</button>
       <div class="pl-msg" id="pl-msg"></div>`;
     box.classList.remove('oculto');
+    tirarAbertura();
     form.onsubmit = async ev => {
       ev.preventDefault();
       const a = document.getElementById('pl-nova').value, b = document.getElementById('pl-nova2').value;
@@ -513,13 +525,18 @@
       if (error) { msg(traduzirErro(error), 'erro'); return; }
       history.replaceState(null, '', location.pathname);
       box.classList.add('oculto');
-      if (!liberado) { liberado = true; liberar(); const { data } = await sb.auth.getSession(); if (data.session) montarCardConta(data.session); }
+      if (!liberado) { liberado = true; revelarApp(); liberar(); const { data } = await sb.auth.getSession(); if (data.session) montarCardConta(data.session); }
+      else revelarApp();
     };
   }
 
   async function iniciar() {
-    const cfg = await fetch('/api/config').then(r => r.json());
+    // rede lenta ou erro: nunca deixar a pessoa presa na abertura
+    setTimeout(() => { if (!liberado && document.getElementById('sina-splash')) mostrarLogin(); }, 12000);
+    let cfg = {};
+    try { cfg = await fetch('/api/config').then(r => r.json()); } catch (e) { cfg = {}; }
     if (!cfg.url || !cfg.anonKey) {
+      revelarApp();
       document.body.innerHTML = '<p style="padding:24px;font-family:sans-serif">Faltam SUPABASE_URL e SUPABASE_ANON_KEY nas variáveis de ambiente da Vercel.</p>';
       return;
     }
@@ -534,10 +551,12 @@
       if (sessao && !liberado) {
         liberado = true;
         esconderLogin();
+        revelarApp();
         liberar();
         montarCardConta(sessao);
       } else if (sessao) {
         esconderLogin();
+        revelarApp();
       }
       if (evento === 'SIGNED_OUT') location.reload();
     });
