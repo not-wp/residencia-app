@@ -94,6 +94,21 @@ h3.tit{font-size:clamp(1.55rem,4.4vw,2.3rem);letter-spacing:-.025em;line-height:
 @media(min-width:860px){.video-area{grid-template-columns:auto 1fr;gap:56px}}
 .celular{width:min(300px,78vw);margin:0 auto;border-radius:38px;padding:10px;background:#141620;box-shadow:var(--shadow-lg)}
 .celular video{display:block;width:100%;aspect-ratio:9/16;border-radius:30px;background:#000}
+/* por dentro (demonstração das telas) */
+.dentro{text-align:center}
+.dentro .lead{margin:0 auto}
+.janela{max-width:960px;margin:26px auto 0;border-radius:18px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-lg);overflow:hidden}
+.janela .barra-j{display:flex;align-items:center;gap:6px;height:34px;padding:0 14px;background:var(--surface-alt);border-bottom:1px solid var(--line)}
+.janela .barra-j i{width:10px;height:10px;border-radius:50%;background:var(--line-strong)}
+.janela .barra-j span{flex:1;margin:0 34px 0 8px;height:22px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:.72rem;font-weight:600;color:var(--ink-faint);display:grid;place-items:center}
+.janela video{display:block;width:100%;aspect-ratio:16/9;background:var(--paper)}
+.legenda-v{min-height:3.2em;max-width:720px;margin:16px auto 0;display:flex;align-items:flex-start;justify-content:center;gap:10px;font-weight:700;font-size:clamp(.98rem,2.6vw,1.12rem);color:var(--ink);line-height:1.4;transition:opacity .55s}
+.legenda-v.some{opacity:0}
+.legenda-v b{flex:none;display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:9px;background:var(--accent-gradient);color:#fff;font-size:.8rem;margin-top:1px}
+.pontos-v{display:flex;justify-content:center;gap:8px;margin-top:10px}
+.pontos-v i{width:8px;height:8px;border-radius:999px;background:var(--line-strong);transition:width .4s,background .4s}
+.pontos-v i.on{width:22px;background:var(--accent)}
+.nota-v{margin-top:8px;font-size:.76rem;color:var(--ink-faint)}
 .passos{display:grid;gap:14px;margin-top:26px}
 @media(min-width:860px){.passos{grid-template-columns:repeat(3,1fr)}}
 .passo{background:var(--surface);border-radius:var(--r-lg);padding:22px;border:1px solid var(--line);box-shadow:var(--shadow-sm)}
@@ -195,6 +210,19 @@ footer{padding:0 0 40px;color:var(--ink-faint);font-size:.82rem;text-align:cente
       </div>
     </div>
   </div>
+
+  <section class="bloco dentro" id="por-dentro">
+    <span class="eyebrow">Por dentro da Sina</span>
+    <h3 class="tit">Veja um dia de estudo na plataforma</h3>
+    <p class="lead">Telas reais, com uma conta de exemplo.</p>
+    <div class="janela">
+      <div class="barra-j" aria-hidden="true"><i></i><i></i><i></i><span>sina.med.br</span></div>
+      <video id="vDentro" src="/videos/sina-por-dentro.mp4" poster="/videos/sina-por-dentro-capa.jpg" muted loop playsinline preload="metadata" aria-label="Demonstração das telas da Sina: gerar a lista do dia, concluir uma revisão, o Relâmpago e o painel"></video>
+    </div>
+    <p class="legenda-v" id="legV" aria-live="off"><b>1</b><span>Diga quantas questões cabem no seu dia</span></p>
+    <div class="pontos-v" id="pontosV" aria-hidden="true"></div>
+    <p class="nota-v">Dados fictícios. Nada aqui é de um usuário real.</p>
+  </section>
 
   <section class="bloco">
     <div class="video-area">
@@ -325,6 +353,42 @@ footer{padding:0 0 40px;color:var(--ink-faint);font-size:.82rem;text-align:cente
     new IntersectionObserver(es => es.forEach(en => barra.classList.toggle('mostrar', !en.isIntersecting && !inscrito)), { threshold: 0 })
       .observe($('lista'));
   }
+})();
+// vídeo "Por dentro": toca sem som quando aparece na tela; legenda acompanha o tempo
+(function () {
+  const v = document.getElementById('vDentro');
+  if (!v) return;
+  const cenas = [
+    [0, 'Diga quantas questões cabem no seu dia'],
+    [3.3, 'A Sina divide as questões entre os temas que vencem hoje'],
+    [6.2, 'Cada tema tem o próprio intervalo, calculado pelo seu acerto'],
+    [10.2, 'Fez as questões? Conclua com os acertos, e a próxima data sai do resultado'],
+    [16.5, 'À noite, o Relâmpago relê as frases dos seus erros em 1 minuto'],
+    [20.9, 'E o painel mostra a sua evolução, área por área']
+  ];
+  const leg = document.getElementById('legV'), pts = document.getElementById('pontosV');
+  pts.innerHTML = cenas.map(() => '<i></i>').join('');
+  let atual = -1;
+  function mostrar(i) {
+    if (i === atual) return;
+    atual = i;
+    [...pts.children].forEach((p, k) => p.classList.toggle('on', k === i));
+    leg.classList.add('some');
+    setTimeout(() => { leg.innerHTML = '<b>' + (i + 1) + '</b><span>' + cenas[i][1] + '</span>'; leg.classList.remove('some'); }, 280);
+  }
+  mostrar(0);
+  v.addEventListener('timeupdate', () => {
+    let i = 0;
+    cenas.forEach((c, k) => { if (v.currentTime >= c[0]) i = k; });
+    mostrar(i);
+  });
+  const calmo = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (calmo) { v.controls = true; v.loop = false; return; }
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(es => es.forEach(en => {
+      if (en.isIntersecting) { v.play().catch(() => { v.controls = true; }); } else v.pause();
+    }), { threshold: 0.35 }).observe(v);
+  } else { v.controls = true; }
 })();
 </script>
 </body>
