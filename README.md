@@ -16,7 +16,7 @@ O mesmo app do Apps Script, agora com login e um banco por usuário.
 | `SUPABASE_URL` | Project Settings → Data API → Project URL |
 | `SUPABASE_ANON_KEY` | Project Settings → API Keys → chave `anon` / `publishable` |
 | `SUPABASE_SERVICE_ROLE_KEY` | Project Settings → API Keys → chave `service_role` / `secret` (**secreta**: só aqui, nunca no código; usada para os e-mails de convite e para o calibrador semanal) |
-| `SITE_URL` (opcional) | endereço público do site, usado no link do convite |
+| `SITE_URL` (opcional) | endereço público do site, usado no link do convite: `https://sina.med.br` |
 | `CRON_SECRET` | qualquer texto longo e aleatório (ex.: 40 letras e números). A Vercel manda esse segredo ao chamar o calibrador semanal (`/api/calibrar-semanal`, todo dia às 6h; cada pessoa é calibrada uma vez por semana) |
 
 ## Atualizar o app
