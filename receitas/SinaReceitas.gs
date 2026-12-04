@@ -63,7 +63,8 @@ function doPost(e) {
       listarExigenciasDocumentos: rxListarExigenciasDocumentos,
       getContextoUBS: rxContextoUBS,
       buscarCID11: rxBuscarCID11,
-      gerarPdfs: rxGerarPdfs
+      gerarPdfs: rxGerarPdfs,
+      exportarModelos: rxExportarModelos
     };
     var fn = funcoes[corpo.fn];
     if (!fn) throw new Error('Função desconhecida.');
@@ -413,6 +414,89 @@ function rxContextoUBS() {
   } catch (e) {
     return { ok: false, erro: e.message };
   }
+}
+
+/** ---------------- Exportar modelos para a Sina ---------------- **/
+
+/**
+ * Devolve o texto dos modelos da planilha, em lotes (para caber no tempo de
+ * uma chamada). opcoes: { inicio, qtd }.
+ * Cada item: { nome, chave (atestado|amb|sutura|ps|ubs|null), texto, exigeCPF,
+ *              exigeEnd, deitado, a5, erro? }
+ * Texto: parágrafo todo em negrito vira **linha**; listas numeradas ganham "1.".
+ */
+function rxExportarModelos(opcoes) {
+  var cfg = rxCfg_();
+  CacheService.getScriptCache().remove('rx_mapa');
+  var mapa = rxMapeamento_();
+  var chaves = {};
+  Object.keys(cfg.rotulos).forEach(function (k) { chaves[cfg.rotulos[k]] = k; });
+  var nomes = Object.keys(mapa).sort(function (a, b) {
+    // documentos opcionais primeiro, depois as receitas em ordem alfabética
+    var ca = chaves[a] ? 0 : 1, cb = chaves[b] ? 0 : 1;
+    return ca - cb || a.localeCompare(b, 'pt-BR');
+  });
+  var inicio = Math.max(0, parseInt((opcoes && opcoes.inicio) || 0, 10));
+  var qtd = Math.min(15, Math.max(1, parseInt((opcoes && opcoes.qtd) || 6, 10)));
+  var itens = nomes.slice(inicio, inicio + qtd).map(function (nome) {
+    var m = mapa[nome];
+    var item = { nome: nome, chave: chaves[nome] || null, exigeCPF: !!m.exigeCPF, exigeEnd: !!m.exigeEnd };
+    try {
+      var doc = DocumentApp.openById(m.id);
+      var corpo = doc.getBody();
+      var w = corpo.getPageWidth(), h = corpo.getPageHeight();
+      item.deitado = w > h;
+      item.a5 = Math.min(w, h) < 480;
+      item.texto = rxTextoDoCorpo_(corpo);
+    } catch (e) {
+      item.erro = e.message;
+      item.texto = '';
+    }
+    return item;
+  });
+  return { total: nomes.length, inicio: inicio, itens: itens, proximo: inicio + itens.length < nomes.length ? inicio + itens.length : null };
+}
+
+function rxTextoDoCorpo_(corpo) {
+  var linhas = [];
+  var contadores = {};
+  var tipos = DocumentApp.ElementType;
+  var negritoTotal = function (el) {
+    try { var t = el.editAsText(); return t.getText().trim() && t.isBold() === true; } catch (e) { return false; }
+  };
+  var porParagrafo = function (el) {
+    var txt = el.getText().replace(/\u000b/g, '\n').replace(/\s+$/, '');
+    if (el.getType() === tipos.LIST_ITEM) {
+      var id = el.getListId(), nivel = el.getNestingLevel();
+      var chave = id + ':' + nivel;
+      var recuo = new Array(nivel + 1).join('   ');
+      var glifo = el.getGlyphType();
+      var numerado = [DocumentApp.GlyphType.NUMBER, DocumentApp.GlyphType.LATIN_LOWER, DocumentApp.GlyphType.LATIN_UPPER,
+        DocumentApp.GlyphType.ROMAN_LOWER, DocumentApp.GlyphType.ROMAN_UPPER].indexOf(glifo) !== -1;
+      contadores[chave] = (contadores[chave] || 0) + 1;
+      txt = recuo + (numerado ? contadores[chave] + '. ' : '• ') + txt.trim();
+    }
+    if (txt.trim() && negritoTotal(el)) txt = '**' + txt.trim() + '**';
+    linhas.push(txt);
+  };
+  for (var i = 0; i < corpo.getNumChildren(); i++) {
+    var el = corpo.getChild(i);
+    var tipo = el.getType();
+    if (tipo === tipos.PARAGRAPH || tipo === tipos.LIST_ITEM) porParagrafo(el);
+    else if (tipo === tipos.TABLE) {
+      for (var r = 0; r < el.getNumRows(); r++) {
+        var linha = el.getRow(r);
+        var cels = [];
+        for (var c = 0; c < linha.getNumCells(); c++) cels.push(linha.getCell(c).getText().replace(/\s+/g, ' ').trim());
+        linhas.push(cels.filter(function (x) { return x; }).join('   '));
+      }
+    }
+  }
+  // tira linhas em branco repetidas e as das pontas
+  var out = [];
+  linhas.forEach(function (l) { if (l.trim() || (out.length && out[out.length - 1].trim())) out.push(l); });
+  while (out.length && !out[out.length - 1].trim()) out.pop();
+  return out.join('\n');
 }
 
 /** ---------------- Mapeamento (planilha) ---------------- **/

@@ -11,13 +11,6 @@ const { PDFDocument } = require('pdf-lib');
 const { clienteDoPedido, lerCorpo } = require('../lib/http');
 const { pdfDoModeloComVias, dataHoje } = require('../lib/receitas-pdf');
 
-const NO_APPS_SCRIPT = {
-  listarReceitas: 'listarReceitas',
-  listarExigenciasDocumentos: 'listarExigenciasDocumentos',
-  getContextoUBS: 'getContextoUBS',
-  buscarCID11: 'buscarCID11'
-};
-
 class ErroDoApp extends Error {}
 
 async function chamarAppsScript(fn, args) {
@@ -96,43 +89,67 @@ async function temAcesso(sb) {
 }
 
 // ---------------------------------------------------------------------------
-// Modelos próprios (tabela receitas_modelos; o RLS garante que cada um só vê os seus)
+// Modelos próprios (tabela receitas_modelos; o RLS garante que cada um só vê
+// os seus). `chave` vazia = receita da lista; `chave` preenchida = documento
+// opcional (atestado, encaminhamento, sutura, retorno ao PS, carta à UBS).
+// Com `so_meus` ligado, nada passa pelo Google (só a busca de CID).
 // ---------------------------------------------------------------------------
 const SEXO_TEXTO = { M: 'Masculino', F: 'Feminino', NA: '' };
+const DOCS = [
+  { chave: 'atestado', nome: 'Atestado', campos: ['DIAS_ATESTADO', 'DATA_FIM_ATESTADO', 'CID'] },
+  { chave: 'amb', nome: 'Encaminhamento ambulatorial', campos: ['ESPECIALIDADE', 'RETORNO_SEMANAS'] },
+  { chave: 'sutura', nome: 'Cuidados pós sutura', campos: ['DIAS_RETIRADA_PONTOS', 'DATA_RETIRADA_PONTOS'] },
+  { chave: 'ps', nome: 'Retorno ao PS', campos: ['PS_DATA', 'PS_HORA', 'PS_ESPECIALIDADE', 'PS_RETORNO_TEXTO'] },
+  { chave: 'ubs', nome: 'Carta à UBS', campos: ['MOTIVO_UBS'] }
+];
+const DOC_POR_CHAVE = new Map(DOCS.map(d => [d.chave, d]));
 
 function erroDeValidacao(msg) { return new ErroDoApp(msg); }
 
 async function meusModelos(sb) {
   const { data, error } = await sb.from('receitas_modelos')
-    .select('id, nome, texto, exige_cpf, exige_end, tamanho, vias, vias_layout').order('nome');
+    .select('id, nome, texto, exige_cpf, exige_end, tamanho, vias, vias_layout, chave').order('nome');
   if (error) throw new Error(error.message);
   return (data || []).map(m => ({
     id: m.id, nome: m.nome, texto: m.texto, exigeCPF: m.exige_cpf, exigeEnd: m.exige_end,
-    tamanho: m.tamanho, vias: m.vias || 1, viasLayout: m.vias_layout || 'lado'
+    tamanho: m.tamanho, vias: m.vias || 1, viasLayout: m.vias_layout || 'lado', chave: m.chave || null
   }));
 }
+const soReceitas = ms => ms.filter(m => !m.chave);
+const docsProprios = ms => new Map(ms.filter(m => m.chave).map(m => [m.chave, m]));
 
 async function meuCabecalho(sb) {
   // o rodapé fica na coluna antiga `linhas`
-  const { data, error } = await sb.from('receitas_cabecalho').select('logo1, logo2, linhas').maybeSingle();
+  const { data, error } = await sb.from('receitas_cabecalho').select('logo1, logo2, linhas, so_meus').maybeSingle();
   if (error) throw new Error(error.message);
-  return data ? { logo1: data.logo1, logo2: data.logo2, rodape: data.linhas || '' } : { logo1: null, logo2: null, rodape: '' };
+  return data
+    ? { logo1: data.logo1, logo2: data.logo2, rodape: data.linhas || '', soMeus: !!data.so_meus }
+    : { logo1: null, logo2: null, rodape: '', soMeus: false };
 }
+// sem as colunas novas (SQL ainda não rodado), segue como antes
+const cabecalhoOuPadrao = sb => meuCabecalho(sb).catch(e => { console.error('receitas cabecalho', e.message); return { soMeus: false }; });
 
 function normNome(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase(); }
 
 async function salvarModelo(sb, usuario, m) {
   m = m || {};
-  const nome = String(m.nome || '').replace(/\s+/g, ' ').trim();
+  const doc = m.chave ? DOC_POR_CHAVE.get(String(m.chave)) : null;
+  if (m.chave && !doc) throw erroDeValidacao('Documento desconhecido.');
+  const nome = doc ? doc.nome : String(m.nome || '').replace(/\s+/g, ' ').trim();
   const texto = String(m.texto || '').replace(/\r\n?/g, '\n').trim();
   if (!nome) throw erroDeValidacao('Dê um nome ao modelo.');
   if (nome.length > 120) throw erroDeValidacao('Nome longo demais (máximo 120 caracteres).');
   if (!texto) throw erroDeValidacao('Escreva o texto do modelo.');
   if (texto.length > 20000) throw erroDeValidacao('Texto longo demais.');
-  // o nome não pode repetir o de um modelo da planilha (a lista é uma só)
-  const planilha = await chamarAppsScript('listarReceitas', []).catch(() => []);
-  if ((planilha || []).some(r => normNome(r.nome) === normNome(nome))) {
-    throw erroDeValidacao('Já existe uma receita com esse nome na lista. Use outro nome.');
+  if (!m.id && !doc) {
+    // modelo novo: o nome não pode repetir o de uma receita da planilha (a lista é uma só)
+    const cab = await cabecalhoOuPadrao(sb);
+    if (!cab.soMeus) {
+      const planilha = await chamarAppsScript('listarReceitas', []).catch(() => []);
+      if ((planilha || []).some(r => normNome(r.nome) === normNome(nome))) {
+        throw erroDeValidacao('Já existe uma receita com esse nome na lista. Use outro nome.');
+      }
+    }
   }
   const linha = {
     nome, texto, exige_cpf: !!m.exigeCPF, exige_end: !!m.exigeEnd,
@@ -140,12 +157,13 @@ async function salvarModelo(sb, usuario, m) {
     vias: Number(m.vias) === 2 ? 2 : 1, vias_layout: m.viasLayout === 'separadas' ? 'separadas' : 'lado',
     atualizado_em: new Date().toISOString()
   };
+  if (doc) linha.chave = doc.chave;
   const q = m.id
     ? sb.from('receitas_modelos').update(linha).eq('id', m.id).eq('user_id', usuario.id)
     : sb.from('receitas_modelos').insert(Object.assign({ user_id: usuario.id }, linha));
   const { data, error } = await q.select('id').maybeSingle();
   if (error) {
-    if (/duplicate|unique/i.test(error.message)) throw erroDeValidacao('Você já tem um modelo com esse nome.');
+    if (/duplicate|unique/i.test(error.message)) throw erroDeValidacao(doc ? 'Você já tem esse documento.' : 'Você já tem um modelo com esse nome.');
     throw new Error(error.message);
   }
   if (!data) throw erroDeValidacao('Modelo não encontrado.');
@@ -168,15 +186,22 @@ function logoValida(url) {
 
 async function salvarCabecalho(sb, usuario, c) {
   c = c || {};
+  // logo 1 = esquerda, logo 2 = direita (uma só pode ficar em qualquer lado)
   const linha = {
     user_id: usuario.id, logo1: logoValida(c.logo1), logo2: logoValida(c.logo2),
     linhas: String(c.rodape || '').replace(/\r\n?/g, '\n').trim().slice(0, 1000),
     atualizado_em: new Date().toISOString()
   };
-  // logo 1 = esquerda, logo 2 = direita (uma só pode ficar em qualquer lado)
   const { error } = await sb.from('receitas_cabecalho').upsert(linha, { onConflict: 'user_id' });
   if (error) throw new Error(error.message);
   return { ok: true };
+}
+
+async function salvarSoMeus(sb, usuario, valor) {
+  const { error } = await sb.from('receitas_cabecalho')
+    .upsert({ user_id: usuario.id, so_meus: !!valor, atualizado_em: new Date().toISOString() }, { onConflict: 'user_id' });
+  if (error) throw new Error(error.message);
+  return { ok: true, soMeus: !!valor };
 }
 
 function cpfValido(cpf) {
@@ -223,10 +248,40 @@ function validarProprios(p, proprios) {
   }
 }
 
-function temDocOpcional(p) {
-  const inteiro = v => /^\d+$/.test(String(v == null ? '' : v).trim()) && parseInt(v, 10) >= 1;
-  return inteiro(p.diasAtestado) || !!String(p.ambEspecialidade || '').trim() || inteiro(p.diasRetiradaPontos)
-    || !!String(p.psEspecialidade || '').trim() || !!String(p.motivoUBS || '').trim();
+// Data de hoje em Brasília + n dias, em dd/mm/aaaa.
+function hojeMais(n) {
+  const [d, m, a] = dataHoje().split('/').map(Number);
+  const t = new Date(Date.UTC(a, m - 1, d + n));
+  const z = x => String(x).padStart(2, '0');
+  return z(t.getUTCDate()) + '/' + z(t.getUTCMonth() + 1) + '/' + t.getUTCFullYear();
+}
+
+// Quais documentos opcionais estão ativos e os campos de cada um (mesmas regras do app).
+function docsAtivos(p) {
+  const inteiro = v => /^\d+$/.test(String(v == null ? '' : v).trim()) ? parseInt(v, 10) : NaN;
+  const ativos = [];
+  const dAt = inteiro(p.diasAtestado);
+  if (dAt >= 1) ativos.push({ chave: 'atestado', extras: { DIAS_ATESTADO: String(dAt), DATA_FIM_ATESTADO: hojeMais(dAt - 1), CID: String(p.cid || '').trim() } });
+  const esp = String(p.ambEspecialidade || '').trim();
+  if (esp) {
+    const sRaw = String(p.ambSemanas == null ? '' : p.ambSemanas).trim();
+    const s = /^-?\d+$/.test(sRaw) ? parseInt(sRaw, 10) : NaN;
+    if (!(s >= 0)) throw erroDeValidacao('Informe as semanas do retorno (use 0 se for na vaga).');
+    ativos.push({ chave: 'amb', extras: { ESPECIALIDADE: esp, RETORNO_SEMANAS: s === 0 ? 'na vaga.' : (s === 1 ? 'em 1 semana' : 'em ' + s + ' semanas') } });
+  }
+  const dSut = inteiro(p.diasRetiradaPontos);
+  if (dSut >= 1) ativos.push({ chave: 'sutura', extras: { DIAS_RETIRADA_PONTOS: String(dSut), DATA_RETIRADA_PONTOS: hojeMais(dSut) } });
+  const psEsp = String(p.psEspecialidade || '').trim();
+  if (psEsp) {
+    const dt = String(p.psData || '').trim(), hr = String(p.psHora || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dt) || !/^\d{2}:\d{2}$/.test(hr)) throw erroDeValidacao('Informe a data e a hora do retorno ao PS.');
+    const [a, m, d] = dt.split('-');
+    const dataF = d + '/' + m + '/' + a;
+    ativos.push({ chave: 'ps', extras: { PS_DATA: dataF, PS_HORA: hr, PS_ESPECIALIDADE: psEsp, PS_RETORNO_TEXTO: 'no dia ' + dataF + ' às ' + hr + ' na ' + psEsp } });
+  }
+  const motivo = String(p.motivoUBS || '').trim();
+  if (motivo) ativos.push({ chave: 'ubs', extras: { MOTIVO_UBS: motivo } });
+  return ativos;
 }
 
 function nomeDoArquivo(nome) {
@@ -237,41 +292,64 @@ function nomeDoArquivo(nome) {
 async function emitir(sb, p) {
   p = p || {};
   const selecionadas = Array.isArray(p.receitas) ? p.receitas.map(String) : [];
-  const meus = await meusModelos(sb);
-  const porNome = new Map(meus.map(m => [m.nome, m]));
+  const [todos, cab] = await Promise.all([meusModelos(sb), cabecalhoOuPadrao(sb)]);
+  const porNome = new Map(soReceitas(todos).map(m => [m.nome, m]));
+  const docs = docsProprios(todos);
   const proprias = selecionadas.filter(n => porNome.has(n));
   const daPlanilha = selecionadas.filter(n => !porNome.has(n));
-  validarProprios(p, proprias.map(n => porNome.get(n)));
+  const ativos = docsAtivos(p);
+  const docsMeus = ativos.filter(a => docs.has(a.chave));
+  const docsGoogle = ativos.filter(a => !docs.has(a.chave));
+  if (cab.soMeus) {
+    if (daPlanilha.length) throw erroDeValidacao('Modelo não encontrado: ' + daPlanilha.join(', ') + '. Recarregue a página.');
+    if (docsGoogle.length) throw erroDeValidacao('Você ainda não tem modelo de ' + docsGoogle.map(a => DOC_POR_CHAVE.get(a.chave).nome).join(', ') + '. Crie ou importe em Meus modelos.');
+  }
+  if (!String(p.nome || '').trim()) throw erroDeValidacao('Informe o nome do paciente.');
+  if (!selecionadas.length && !ativos.length) {
+    throw erroDeValidacao('Selecione ao menos um documento: receita(s), atestado, encaminhamento, cuidados pós sutura, retorno ao PS ou carta à UBS.');
+  }
+  validarProprios(p, proprias.map(n => porNome.get(n)).concat(docsMeus.map(a => docs.get(a.chave))));
 
-  // modelos da planilha e documentos opcionais: Apps Script
+  // o que ainda é da planilha vai para o Apps Script (documentos próprios saem do pedido)
   let gas = { pdfs: [], receitasGeradas: [] };
-  if (daPlanilha.length || temDocOpcional(p)) {
-    gas = await chamarAppsScript('gerarPdfs', [Object.assign({}, p, { receitas: daPlanilha })]);
+  if (daPlanilha.length || docsGoogle.length) {
+    const pedido = Object.assign({}, p, { receitas: daPlanilha });
+    const limpar = { atestado: ['diasAtestado'], amb: ['ambEspecialidade'], sutura: ['diasRetiradaPontos'], ps: ['psEspecialidade'], ubs: ['motivoUBS'] };
+    docsMeus.forEach(a => limpar[a.chave].forEach(k => { pedido[k] = ''; }));
+    gas = await chamarAppsScript('gerarPdfs', [pedido]);
   }
   const geradas = Array.isArray(gas.receitasGeradas) ? gas.receitasGeradas : daPlanilha;
   const pdfPlanilha = new Map(geradas.map((n, i) => [n, gas.pdfs[i]]));
-  const opcionais = (gas.pdfs || []).slice(geradas.length);
+  const pdfDocGoogle = new Map(docsGoogle.map((a, i) => [a.chave, (gas.pdfs || [])[geradas.length + i]]));
 
-  // receitas na ordem em que foram escolhidas, depois os documentos opcionais
-  const cab = proprias.length ? await meuCabecalho(sb) : null;
+  // receitas na ordem em que foram escolhidas, depois os documentos na ordem fixa
   const campos = camposDoPaciente(p);
+  const b64 = async (modelo, extras) => Buffer.from(await pdfDoModeloComVias(modelo, cab, Object.assign({}, campos, extras || {}))).toString('base64');
   const lista = [];
   for (const n of selecionadas) {
-    if (porNome.has(n)) lista.push(Buffer.from(await pdfDoModeloComVias(porNome.get(n), cab, campos)).toString('base64'));
+    if (porNome.has(n)) lista.push(await b64(porNome.get(n)));
     else if (pdfPlanilha.has(n)) lista.push(pdfPlanilha.get(n));
   }
-  lista.push(...opcionais);
-  if (!lista.length) {
-    throw erroDeValidacao('Selecione ao menos um documento: receita(s), atestado, encaminhamento, cuidados pós sutura, retorno ao PS ou carta à UBS.');
+  for (const a of ativos) {
+    if (docs.has(a.chave)) lista.push(await b64(docs.get(a.chave), a.extras));
+    else if (pdfDocGoogle.get(a.chave)) lista.push(pdfDocGoogle.get(a.chave));
   }
-  return { pdfBase64: await juntarPdfs(lista), nomeArquivo: gas.nomeArquivo || nomeDoArquivo(campos.NOME) };
+  if (!lista.length) throw erroDeValidacao('Nenhum documento pôde ser gerado. Verifique seus modelos.');
+  return { pdfBase64: await juntarPdfs(lista), nomeArquivo: nomeDoArquivo(campos.NOME) };
 }
 
+const EXEMPLO_DOCS = {
+  DIAS_ATESTADO: '3', DATA_FIM_ATESTADO: hojeMais(2), CID: 'NC32 - Fratura do rádio', ESPECIALIDADE: 'Cirurgia Geral',
+  RETORNO_SEMANAS: 'em 2 semanas', DIAS_RETIRADA_PONTOS: '10', DATA_RETIRADA_PONTOS: hojeMais(10), PS_DATA: hojeMais(7),
+  PS_HORA: '14:00', PS_ESPECIALIDADE: 'Cirurgia Geral', PS_RETORNO_TEXTO: 'no dia ' + hojeMais(7) + ' às 14:00 na Cirurgia Geral',
+  MOTIVO_UBS: 'acompanhamento de ferida operatória'
+};
+
 async function previa(sb, m) {
-  const exemplo = {
+  const exemplo = Object.assign({}, EXEMPLO_DOCS, {
     NOME: 'Maria da Silva', DATA: dataHoje(), CPF: '000.000.000-00',
     END: 'Rua Exemplo, 123 - Centro, Curitiba/PR - CEP 80000-000', SEXO: 'Feminino', nomeComSexo: 'Maria da Silva (Feminino)'
-  };
+  });
   m = m || {};
   const modelo = {
     nome: String(m.nome || 'Prévia'), texto: String(m.texto || ''), exigeCPF: !!m.exigeCPF, exigeEnd: !!m.exigeEnd,
@@ -281,30 +359,136 @@ async function previa(sb, m) {
   return { pdfBase64: Buffer.from(await pdfDoModeloComVias(modelo, cab, exemplo)).toString('base64'), nomeArquivo: 'Previa - ' + modelo.nome + '.pdf' };
 }
 
+// Prévia da Carta à UBS a partir do próprio modelo (mesma lógica do Apps Script).
+function contextoUBSDoTexto(texto) {
+  const t = String(texto || '').replace(/\*\*/g, '');
+  const m = /<<\s*MOTIVO_UBS\s*>>/.exec(t);
+  if (!m) return { ok: false, erro: 'Seu modelo de Carta à UBS não tem o campo <<MOTIVO_UBS>>.' };
+  let antes = t.substring(Math.max(0, m.index - 250), m.index);
+  let depois = t.substring(m.index + m[0].length, m.index + m[0].length + 250);
+  const cA = Math.max(antes.lastIndexOf('.'), antes.lastIndexOf('\n'));
+  if (cA !== -1) antes = antes.substring(cA + 1);
+  antes = antes.replace(/^\s+/, '');
+  const cands = [depois.indexOf('.'), depois.indexOf('\n')].filter(i => i !== -1);
+  depois = depois.substring(0, cands.length ? Math.min(...cands) + 1 : depois.length);
+  const hoje = dataHoje();
+  return { ok: true, antes: antes.replace(/<<\s*DATA\s*>>/g, hoje), depois: depois.replace(/<<\s*DATA\s*>>/g, hoje) };
+}
+
+// ---------------------------------------------------------------------------
+// Importar da planilha: o Apps Script devolve o texto de cada Doc, em lotes
+// ---------------------------------------------------------------------------
+const CAMPO_PACIENTE = /<<\s*(NOME|DATA|CPF|END|SEXO)\s*>>/i;
+
+// Tira do texto de uma receita o que a Sina já põe sozinha (paciente, data,
+// assinatura). Devolve { texto, tiradas }.
+function limparTextoImportado(texto, ehDocumento) {
+  const tiradas = [];
+  let linhas = String(texto || '').replace(/\r\n?/g, '\n').split('\n');
+  linhas = linhas.filter(l => {
+    const s = l.replace(/\*\*/g, '').trim();
+    if (!s) return true;
+    const assinatura = /^[_.\-–—\s]{5,}$/.test(s) || (/^(assinatura|carimbo)/i.test(s) && s.length < 60);
+    const resto = s.replace(/<<[^>]*>>/g, '').replace(/\b(paciente|nome|data|cpf|endere[çc]o|sexo)\b/gi, '').replace(/[\s:,.\-–_()|/]/g, '');
+    const soPaciente = !ehDocumento && CAMPO_PACIENTE.test(s) && resto.length < 15;
+    if (assinatura || soPaciente) { tiradas.push(s); return false; }
+    return true;
+  });
+  const out = [];
+  linhas.forEach(l => { if (l.trim() || (out.length && out[out.length - 1].trim())) out.push(l); });
+  while (out.length && !out[out.length - 1].trim()) out.pop();
+  return { texto: out.join('\n'), tiradas };
+}
+
+// Doc deitado com o mesmo texto duas vezes = receita de duas vias lado a lado.
+function detectarDuasVias(texto) {
+  const l = texto.split('\n');
+  for (const meio of [Math.floor(l.length / 2), Math.ceil(l.length / 2)]) {
+    const a = l.slice(0, meio).join('\n').trim(), b = l.slice(meio).join('\n').trim();
+    if (a && a === b) return a;
+  }
+  return null;
+}
+
+async function importarLote(sb, usuario, o) {
+  const inicio = Math.max(0, parseInt((o && o.inicio) || 0, 10));
+  const r = await chamarAppsScript('exportarModelos', [{ inicio, qtd: 6 }]);
+  const existentes = await meusModelos(sb);
+  const porNome = new Map(soReceitas(existentes).map(m => [m.nome, m]));
+  const docs = docsProprios(existentes);
+  const feitos = [], avisos = [];
+  for (const it of r.itens || []) {
+    if (it.erro || !String(it.texto || '').trim()) { avisos.push({ nome: it.nome, motivo: it.erro ? 'não abriu: ' + it.erro : 'documento vazio' }); continue; }
+    const doc = it.chave ? DOC_POR_CHAVE.get(it.chave) : null;
+    const limpo = limparTextoImportado(it.texto, !!doc);
+    let texto = limpo.texto, vias = 1;
+    if (it.deitado) {
+      const unica = detectarDuasVias(texto);
+      if (unica) { texto = unica; vias = 2; }
+      else avisos.push({ nome: it.nome, motivo: 'era uma folha deitada: confira o texto' });
+    }
+    if (!texto.trim()) { avisos.push({ nome: it.nome, motivo: 'sobrou só cabeçalho: escreva a medicação' }); texto = '(escreva aqui)'; }
+    const conhecidos = new Set(['NOME', 'DATA', 'CPF', 'END', 'SEXO'].concat(doc ? doc.campos : []));
+    const estranhos = [...new Set((texto.match(/<<\s*([A-Z_]+)\s*>>/g) || []).map(x => x.replace(/[<>\s]/g, '')))].filter(k => !conhecidos.has(k));
+    if (estranhos.length) avisos.push({ nome: it.nome, motivo: 'campo que a Sina não preenche: ' + estranhos.map(k => '<<' + k + '>>').join(', ') });
+    if (limpo.tiradas.length) avisos.push({ nome: it.nome, motivo: 'tirei linhas que a Sina já põe: ' + limpo.tiradas.slice(0, 3).join(' | ') });
+    const linha = {
+      nome: doc ? doc.nome : it.nome, texto: texto.slice(0, 20000), exige_cpf: !!it.exigeCPF, exige_end: !!it.exigeEnd,
+      tamanho: it.a5 ? 'A5' : 'A4', vias, vias_layout: 'lado', chave: doc ? doc.chave : null, atualizado_em: new Date().toISOString()
+    };
+    const atual = doc ? docs.get(doc.chave) : porNome.get(it.nome);
+    const q = atual
+      ? sb.from('receitas_modelos').update(linha).eq('id', atual.id).eq('user_id', usuario.id)
+      : sb.from('receitas_modelos').insert(Object.assign({ user_id: usuario.id }, linha));
+    const { error } = await q;
+    if (error) { avisos.push({ nome: it.nome, motivo: error.message }); continue; }
+    feitos.push(linha.nome);
+  }
+  return { total: r.total, proximo: r.proximo, feitos, avisos };
+}
+
 async function executar(fn, args, c) {
   const sb = c && c.sb, usuario = c && c.usuario;
   if (fn === 'acesso') return { ok: true };
   if (fn === 'buscarCEP') return buscarCEP(args[0]);
+  if (fn === 'buscarCID11') return chamarAppsScript('buscarCID11', args.slice(0, 1));
   if (fn === 'listarReceitas') {
     // se as tabelas de modelos ainda não existirem, a lista da planilha continua funcionando
-    const [planilha, meus] = await Promise.all([chamarAppsScript('listarReceitas', []), meusModelos(sb).catch(e => { console.error('receitas modelos', e.message); return []; })]);
+    const [todos, cab] = await Promise.all([meusModelos(sb).catch(e => { console.error('receitas modelos', e.message); return []; }), cabecalhoOuPadrao(sb)]);
+    const meus = soReceitas(todos).map(m => ({ nome: m.nome, exigeCPF: m.exigeCPF, exigeEnd: m.exigeEnd, proprio: true }));
+    if (cab.soMeus) return meus;
     const nomes = new Set(meus.map(m => m.nome));
-    return (planilha || []).filter(r => !nomes.has(r.nome))
-      .concat(meus.map(m => ({ nome: m.nome, exigeCPF: m.exigeCPF, exigeEnd: m.exigeEnd, proprio: true })));
+    const planilha = await chamarAppsScript('listarReceitas', []);
+    return (planilha || []).filter(r => !nomes.has(r.nome)).concat(meus);
   }
-  if (NO_APPS_SCRIPT[fn]) return chamarAppsScript(NO_APPS_SCRIPT[fn], args.slice(0, 1));
+  if (fn === 'listarExigenciasDocumentos') {
+    const [todos, cab] = await Promise.all([meusModelos(sb).catch(() => []), cabecalhoOuPadrao(sb)]);
+    const docs = docsProprios(todos);
+    const base = (cab.soMeus || docs.size === DOCS.length) ? [] : await chamarAppsScript('listarExigenciasDocumentos', []);
+    return DOCS.map(d => {
+      const meu = docs.get(d.chave);
+      if (meu) return { chave: d.chave, nome: d.nome, exigeCPF: meu.exigeCPF, exigeEnd: meu.exigeEnd };
+      return (base || []).find(x => x.chave === d.chave) || { chave: d.chave, nome: d.nome, exigeCPF: false, exigeEnd: false };
+    });
+  }
+  if (fn === 'getContextoUBS') {
+    const [todos, cab] = await Promise.all([meusModelos(sb).catch(() => []), cabecalhoOuPadrao(sb)]);
+    const meu = docsProprios(todos).get('ubs');
+    if (meu) return contextoUBSDoTexto(meu.texto);
+    if (cab.soMeus) return { ok: false, erro: 'Você ainda não tem modelo de Carta à UBS.' };
+    return chamarAppsScript('getContextoUBS', []);
+  }
   if (fn === 'emitirDocumentos') return emitir(sb, args[0]);
   if (fn === 'listarMeusModelos') {
     const [modelos, cabecalho] = await Promise.all([meusModelos(sb), meuCabecalho(sb)]);
-    return { modelos, cabecalho };
+    return { modelos, cabecalho, documentos: DOCS };
   }
   if (fn === 'salvarModelo') return salvarModelo(sb, usuario, args[0]);
   if (fn === 'apagarModelo') return apagarModelo(sb, usuario, args[0]);
   if (fn === 'salvarCabecalho') return salvarCabecalho(sb, usuario, args[0]);
-  if (fn === 'previaModelo') {
-    const r = await previa(sb, args[0]);
-    return r;
-  }
+  if (fn === 'salvarSoMeus') return salvarSoMeus(sb, usuario, args[0]);
+  if (fn === 'importarLote') return importarLote(sb, usuario, args[0]);
+  if (fn === 'previaModelo') return previa(sb, args[0]);
   const e = new Error('Função desconhecida.'); e.status = 400; throw e;
 }
 

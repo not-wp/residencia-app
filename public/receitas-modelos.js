@@ -16,10 +16,21 @@
       <div id="mmLista">
         <h3 id="mmTitulo">Meus modelos</h3>
         <div class="muted">Modelos que só você vê. Eles aparecem na lista de receitas com o selo <span class="req-badge meu">MEU</span>.</div>
+        <div class="mm-import" id="mmImport">
+          <div><strong>Trazer da planilha do Google</strong><div class="tiny">Copia o texto de todas as receitas e documentos da planilha para cá. Depois disso tudo sai direto pela Sina, sem esperar o Google. Pode repetir: atualiza o que já existe.</div></div>
+          <button type="button" class="btn-inline btn-primary" id="mmImportar">Importar tudo</button>
+          <div class="tiny" id="mmImportMsg"></div>
+          <div class="mm-avisos" id="mmAvisos"></div>
+          <label class="ni mm-so"><input type="checkbox" id="mmSoMeus"> Usar só os meus modelos (não consultar a planilha)</label>
+        </div>
+        <h3 style="font-size:15px;margin-top:14px">Receitas</h3>
         <div class="mm-itens" id="mmItens"><div class="list-empty">Carregando…</div></div>
         <div class="actions">
-          <button type="button" class="btn-inline btn-primary" id="mmNovo">+ Novo modelo</button>
+          <button type="button" class="btn-inline btn-primary" id="mmNovo">+ Nova receita</button>
         </div>
+        <h3 style="font-size:15px;margin-top:14px">Documentos</h3>
+        <div class="tiny">Atestado, encaminhamento e os outros. Os que não tiverem modelo aqui continuam vindo da planilha.</div>
+        <div class="mm-itens" id="mmDocs"></div>
         <div class="sep"></div>
         <h3 style="font-size:15px">Cabeçalho e rodapé</h3>
         <div class="muted">Até 2 imagens (PNG ou JPG), uma à esquerda e outra à direita. Os dados do paciente e a data ficam ao lado delas. No pé vão a linha para carimbo e assinatura e o rodapé abaixo.</div>
@@ -48,7 +59,7 @@
       <div id="mmEditor" style="display:none">
         <h3 id="mmEdTitulo">Novo modelo</h3>
         <div class="aviso-resp aviso-modal" role="note"><strong>O conteúdo é seu.</strong> A Sina só preenche os campos. Medicamentos, doses e posologias do modelo são de responsabilidade de quem o escreve, e todo documento deve ser conferido e assinado.</div>
-        <div class="field">
+        <div class="field" id="mmCampoNome">
           <label for="mmNome">Nome na lista</label>
           <input id="mmNome" class="input" maxlength="120" placeholder="Ex.: Amoxicilina 500 mg · 7 dias">
         </div>
@@ -57,7 +68,7 @@
             <label for="mmTexto">Texto da receita</label>
             <span class="tiny">Linha entre <b>**</b> sai em negrito</span>
           </div>
-          <div class="tiny" style="margin-bottom:6px">Escreva só a medicação e as orientações. Nome do paciente, data, e CPF/endereço (quando marcados abaixo) entram sozinhos no cabeçalho.</div>
+          <div class="tiny" style="margin-bottom:6px" id="mmDica">Escreva só a medicação e as orientações. Nome do paciente, data, e CPF/endereço (quando marcados abaixo) entram sozinhos no cabeçalho.</div>
           <textarea id="mmTexto" class="input mm-texto" rows="10" placeholder="Ex.:&#10;**Uso oral**&#10;1. Amoxicilina 500 mg ---------- 21 cápsulas&#10;   Tomar 1 cápsula de 8/8 horas por 7 dias."></textarea>
         </div>
         <div class="field">
@@ -106,7 +117,12 @@
     border:1px solid var(--chip-stroke);background:var(--chip);color:var(--brand-ink)}
   .mm-texto{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;line-height:1.5;min-height:200px}
   .mm-checks{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:4px}
-  .mm-checks .ni, .mm-vias{font-size:14px;color:var(--ink)}
+  .mm-checks .ni, .mm-vias, .mm-so{font-size:14px;color:var(--ink)}
+  .mm-import{margin-top:12px;padding:12px 14px;border:1px solid var(--chip-stroke);background:var(--pill);border-radius:14px;display:flex;flex-direction:column;gap:8px}
+  .mm-avisos{font-size:12px;color:var(--muted);max-height:160px;overflow:auto}
+  .mm-avisos div{padding:2px 0;border-bottom:1px dashed var(--stroke)}
+  .mm-falta{color:var(--faint);font-weight:600}
+  .mm-dica-campos code{font-size:12px;background:var(--chip);border-radius:6px;padding:1px 5px;margin-right:4px}
   .mm-logos{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:10px}
   .mm-logo{display:flex;flex-direction:column;align-items:center;gap:6px}
   .mm-logo-img{width:150px;height:72px;border:1px dashed var(--line-strong);border-radius:14px;display:flex;align-items:center;justify-content:center;
@@ -125,6 +141,8 @@
   function msgErro(e) { return String(e && e.message ? e.message : e); }
 
   let modelos = [];
+  let documentos = [];   // [{chave, nome, campos}]
+  let editandoChave = null;
   const logos = { 1: null, 2: null };
   let editando = null; // id do modelo em edição (null = novo)
   let pdfPrevia = '';
@@ -150,11 +168,21 @@
     $('mmVias').addEventListener('change', atualizarVias);
     document.querySelectorAll('input[name="mmLayout"]').forEach(r => r.addEventListener('change', atualizarVias));
     ['mmNome', 'mmTexto'].forEach(id => $(id).addEventListener('input', () => { $('mmErro').textContent = ''; }));
-    $('mmItens').addEventListener('click', ev => {
+    ['mmItens', 'mmDocs'].forEach(id => $(id).addEventListener('click', ev => {
       const ed = ev.target.closest('[data-editar]');
       const ap = ev.target.closest('[data-apagar]');
+      const cr = ev.target.closest('[data-criar]');
       if (ed) editar(ed.getAttribute('data-editar'));
       if (ap) apagar(ap.getAttribute('data-apagar'));
+      if (cr) editar(null, cr.getAttribute('data-criar'));
+    }));
+    $('mmImportar').addEventListener('click', importar);
+    $('mmSoMeus').addEventListener('change', async () => {
+      try {
+        await chamar('salvarSoMeus', $('mmSoMeus').checked);
+        toast($('mmSoMeus').checked ? 'Agora só os seus modelos' : 'A planilha voltou para a lista');
+        if (window.carregarReceitas) window.carregarReceitas();
+      } catch (e) { toast(msgErro(e)); $('mmSoMeus').checked = !$('mmSoMeus').checked; }
     });
   }
 
@@ -175,6 +203,8 @@
     try {
       const r = await chamar('listarMeusModelos');
       modelos = r.modelos || [];
+      documentos = r.documentos || [];
+      $('mmSoMeus').checked = !!(r.cabecalho && r.cabecalho.soMeus);
       logos[1] = (r.cabecalho && r.cabecalho.logo1) || null;
       logos[2] = (r.cabecalho && r.cabecalho.logo2) || null;
       $('mmRodape').value = (r.cabecalho && r.cabecalho.rodape) || '';
@@ -186,8 +216,22 @@
   }
 
   function desenharLista() {
-    $('mmItens').innerHTML = modelos.length
-      ? modelos.map(m => `
+    const receitas = modelos.filter(m => !m.chave);
+    $('mmDocs').innerHTML = documentos.map(d => {
+      const m = modelos.find(x => x.chave === d.chave);
+      return m ? `
+        <div class="mm-item">
+          <span class="mm-nome">${escapeHtml(d.nome)}${m.exigeCPF ? '<span class="req-badge">CPF</span>' : ''}${m.exigeEnd ? '<span class="req-badge end">END</span>' : ''}</span>
+          <button type="button" data-editar="${escapeHtml(m.id)}">Editar</button>
+          <button type="button" class="mm-apagar" data-apagar="${escapeHtml(m.id)}">Apagar</button>
+        </div>` : `
+        <div class="mm-item">
+          <span class="mm-nome mm-falta">${escapeHtml(d.nome)} · da planilha</span>
+          <button type="button" data-criar="${escapeHtml(d.chave)}">Criar</button>
+        </div>`;
+    }).join('');
+    $('mmItens').innerHTML = receitas.length
+      ? receitas.map(m => `
         <div class="mm-item">
           <span class="mm-nome">${escapeHtml(m.nome)}${m.exigeCPF ? '<span class="req-badge">CPF</span>' : ''}${m.exigeEnd ? '<span class="req-badge end">END</span>' : ''}</span>
           <button type="button" data-editar="${escapeHtml(m.id)}">Editar</button>
@@ -196,11 +240,18 @@
       : '<div class="list-empty">Você ainda não criou nenhum modelo.</div>';
   }
 
-  function editar(id) {
+  function editar(id, chaveNova) {
     const m = modelos.find(x => x.id === id) || null;
     editando = m ? m.id : null;
-    $('mmEdTitulo').textContent = m ? 'Editar modelo' : 'Novo modelo';
-    $('mmNome').value = m ? m.nome : '';
+    editandoChave = m ? (m.chave || null) : (chaveNova || null);
+    const doc = editandoChave ? documentos.find(d => d.chave === editandoChave) : null;
+    $('mmEdTitulo').textContent = doc ? doc.nome : (m ? 'Editar receita' : 'Nova receita');
+    $('mmCampoNome').style.display = doc ? 'none' : '';
+    $('mmDica').innerHTML = doc
+      ? 'Nome do paciente, data, e CPF/endereço (quando marcados) entram sozinhos no cabeçalho. Campos deste documento, para usar no texto: <span class="mm-dica-campos">' +
+        doc.campos.map(c => '<code>&lt;&lt;' + c + '&gt;&gt;</code>').join('') + '</span>'
+      : 'Escreva só a medicação e as orientações. Nome do paciente, data, e CPF/endereço (quando marcados abaixo) entram sozinhos no cabeçalho.';
+    $('mmNome').value = m ? m.nome : (doc ? doc.nome : '');
     $('mmTexto').value = m ? m.texto : '';
     $('mmCpf').checked = !!(m && m.exigeCPF);
     $('mmEnd').checked = !!(m && m.exigeEnd);
@@ -218,6 +269,7 @@
     const tam = document.querySelector('input[name="mmTam"]:checked');
     return {
       id: editando,
+      chave: editandoChave,
       nome: $('mmNome').value,
       texto: $('mmTexto').value,
       exigeCPF: $('mmCpf').checked,
@@ -246,6 +298,7 @@
         await carregar();
         mostrarLista();
         if (window.carregarReceitas) window.carregarReceitas();
+        if (window.carregarDocs) window.carregarDocs();
       } catch (e) {
         $('mmErro').textContent = msgErro(e);
       }
@@ -270,6 +323,35 @@
     });
   }
 
+  async function importar() {
+    if (!window.confirm('Importar todas as receitas e documentos da planilha? Os que já existirem aqui com o mesmo nome serão atualizados.')) return;
+    const btn = $('mmImportar');
+    btn.disabled = true;
+    $('mmAvisos').innerHTML = '';
+    let inicio = 0, feitos = 0;
+    const avisos = [];
+    try {
+      while (inicio !== null) {
+        $('mmImportMsg').textContent = 'Importando… ' + feitos + (inicio ? ' até agora' : '');
+        const r = await chamar('importarLote', { inicio });
+        feitos += (r.feitos || []).length;
+        avisos.push(...(r.avisos || []));
+        $('mmImportMsg').textContent = 'Importando… ' + feitos + ' de ' + r.total;
+        inicio = r.proximo;
+      }
+      await chamar('salvarSoMeus', true);
+      $('mmImportMsg').textContent = feitos + ' modelos importados. A lista agora usa só os seus modelos.' + (avisos.length ? ' Confira os avisos abaixo.' : '');
+      $('mmAvisos').innerHTML = avisos.map(a => '<div><b>' + escapeHtml(a.nome) + ':</b> ' + escapeHtml(a.motivo) + '</div>').join('');
+      await carregar();
+      if (window.carregarReceitas) window.carregarReceitas();
+      if (window.carregarDocs) window.carregarDocs();
+    } catch (e) {
+      $('mmImportMsg').textContent = 'Parou com erro depois de ' + feitos + ' modelos: ' + msgErro(e) + '. Pode tentar de novo.';
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   async function apagar(id) {
     const m = modelos.find(x => x.id === id);
     if (!m || !window.confirm('Apagar o modelo "' + m.nome + '"?')) return;
@@ -278,6 +360,7 @@
       toast('Modelo apagado');
       await carregar();
       if (window.carregarReceitas) window.carregarReceitas();
+      if (window.carregarDocs) window.carregarDocs();
     } catch (e) {
       toast(msgErro(e));
     }

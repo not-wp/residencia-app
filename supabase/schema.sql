@@ -445,6 +445,14 @@ alter table public.receitas_modelos add column if not exists vias_layout text no
 alter table public.receitas_modelos drop constraint if exists receitas_modelos_vias;
 alter table public.receitas_modelos add constraint receitas_modelos_vias
   check (vias in (1, 2) and vias_layout in ('lado', 'separadas'));
+-- documentos opcionais próprios (atestado, encaminhamento, sutura, retorno ao PS,
+-- carta à UBS): `chave` preenchida, um de cada por usuário, fora da lista de receitas
+alter table public.receitas_modelos add column if not exists chave text;
+alter table public.receitas_modelos drop constraint if exists receitas_modelos_chave;
+alter table public.receitas_modelos add constraint receitas_modelos_chave
+  check (chave is null or chave in ('atestado', 'amb', 'sutura', 'ps', 'ubs'));
+create unique index if not exists receitas_modelos_user_chave
+  on public.receitas_modelos (user_id, chave) where chave is not null;
 alter table public.receitas_modelos enable row level security;
 drop policy if exists receitas_modelos_dono on public.receitas_modelos;
 create policy receitas_modelos_dono on public.receitas_modelos for all to authenticated
@@ -465,6 +473,8 @@ alter table public.receitas_cabecalho drop constraint if exists receitas_cabecal
 alter table public.receitas_cabecalho add constraint receitas_cabecalho_logos check (
   (logo1 is null or (logo1 like 'data:image/%' and length(logo1) <= 400000)) and
   (logo2 is null or (logo2 like 'data:image/%' and length(logo2) <= 400000)));
+-- true = não consulta a planilha do Google (tudo sai dos modelos próprios)
+alter table public.receitas_cabecalho add column if not exists so_meus boolean not null default false;
 alter table public.receitas_cabecalho enable row level security;
 drop policy if exists receitas_cabecalho_dono on public.receitas_cabecalho;
 create policy receitas_cabecalho_dono on public.receitas_cabecalho for all to authenticated

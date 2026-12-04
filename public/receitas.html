@@ -793,8 +793,10 @@
 
     // Documentos opcionais (atestado, sutura etc.): também podem exigir CPF/endereço (coluna D)
     const DOC_NOMES = {};   // chave -> nome exibido (ex.: sutura -> "Cuidados pós sutura")
+    function carregarExigenciasDocs(){
     google.script.run
       .withSuccessHandler(function(docs){
+        Object.keys(DOC_NOMES).forEach(k => { REQ_CPF.delete(DOC_NOMES[k]); REQ_END.delete(DOC_NOMES[k]); });
         (Array.isArray(docs) ? docs : []).forEach(d => {
           DOC_NOMES[d.chave] = d.nome;
           if (d.exigeCPF) REQ_CPF.add(d.nome);
@@ -808,6 +810,8 @@
         toast('Não foi possível carregar as exigências de CPF/endereço dos documentos.');
       })
       .listarExigenciasDocumentos();
+    }
+    carregarExigenciasDocs();
 
     function currentFiltered(){
       const q = norm(searchInp.value);
@@ -1312,6 +1316,7 @@
     const ubsPreviewConteudo = document.getElementById('ubsPreviewConteudo');
     let ubsContexto = null; // {antes, depois}, carregado uma vez do modelo
 
+    function carregarContextoUBS(){
     google.script.run
       .withSuccessHandler((resp) => {
         if (resp && resp.ok) {
@@ -1325,6 +1330,9 @@
         ubsPreviewConteudo.textContent = '(prévia indisponível no momento)';
       })
       .getContextoUBS();
+    }
+    carregarContextoUBS();
+    window.carregarDocs = function(){ carregarExigenciasDocs(); carregarContextoUBS(); };
 
     // Monta HTML seguro: texto escapado + placeholders destacados
     function destacar(texto, vazio){
