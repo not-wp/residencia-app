@@ -23,6 +23,10 @@
     },
     "api/espera.js": {
       "maxDuration": 10
+    },
+    "api/receitas.js": {
+      "maxDuration": 60,
+      "memory": 1024
     }
   },
   "crons": [

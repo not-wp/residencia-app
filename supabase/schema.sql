@@ -383,3 +383,41 @@ create policy "admin marca convidado" on public.lista_espera
 grant select on public.lista_espera to authenticated;
 grant update (convidado_em) on public.lista_espera to authenticated;
 grant select, insert, update on public.lista_espera to service_role;
+
+-- -----------------------------------------------------------------------------
+-- Receitas e documentos clínicos (página /receitas). Mesma conta da Sina, mas
+-- só entra quem está nesta lista (por e-mail; quem administra libera/retira).
+-- Nenhum dado de paciente é gravado no banco.
+-- -----------------------------------------------------------------------------
+create table if not exists public.receitas_acesso (
+  email         text primary key check (email = lower(email)),
+  liberado_por  uuid references auth.users(id) on delete set null,
+  criado_em     timestamptz not null default now()
+);
+alter table public.receitas_acesso enable row level security;
+drop policy if exists receitas_acesso_admin on public.receitas_acesso;
+create policy receitas_acesso_admin on public.receitas_acesso for all to authenticated
+  using (public.eh_admin()) with check (public.eh_admin());
+grant select, insert, update, delete on public.receitas_acesso to authenticated;
+
+-- O usuário logado está liberado? (compara com o e-mail da conta, não do token)
+create or replace function public.tem_acesso_receitas()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.receitas_acesso r
+      join auth.users u on lower(u.email) = r.email
+     where u.id = auth.uid()
+  );
+$$;
+revoke execute on function public.tem_acesso_receitas() from public, anon;
+grant execute on function public.tem_acesso_receitas() to authenticated;
+
+-- quem administra a Sina já começa liberado
+insert into public.receitas_acesso (email)
+  select lower(email) from public.perfis where is_admin
+  on conflict (email) do nothing;

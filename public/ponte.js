@@ -340,6 +340,14 @@
           </div>
           <div class="helper-text" id="pl-espera-msg" style="margin-top:6px;"></div>
           <div class="pl-espera" id="pl-espera"></div>
+          <h3 style="margin-top:22px;">Acesso às receitas</h3>
+          <p class="helper-text">Quem pode usar a página <a href="/receitas" target="_blank" rel="noopener">/receitas</a> (receitas, atestados e outros documentos). A pessoa entra com a mesma conta da Sina.</p>
+          <div class="pl-conta-linha">
+            <input type="email" id="pl-rx-email" placeholder="email@exemplo.com">
+            <button type="button" class="btn btn-primary btn-small" id="pl-rx-liberar">Liberar</button>
+          </div>
+          <div class="helper-text" id="pl-rx-msg" style="margin-top:6px;"></div>
+          <div class="pl-convites" id="pl-rx-lista"></div>
         </div>
       </div>`);
     ajustes.insertBefore(card, ajustes.firstElementChild ? ajustes.firstElementChild.nextSibling : null);
@@ -358,7 +366,40 @@
       document.getElementById('pl-espera-csv').addEventListener('click', baixarEsperaCsv);
       document.getElementById('pl-espera-pendentes').addEventListener('change', listarEspera);
       listarEspera();
+      document.getElementById('pl-rx-liberar').addEventListener('click', liberarReceitas);
+      document.getElementById('pl-rx-lista').addEventListener('click', ev => {
+        const b = ev.target.closest('[data-rx-tirar]');
+        if (b) tirarReceitas(b.getAttribute('data-rx-tirar'));
+      });
+      listarAcessoReceitas();
     }
+  }
+
+  async function listarAcessoReceitas() {
+    const box = document.getElementById('pl-rx-lista');
+    const { data, error } = await sb.from('receitas_acesso').select('email').order('criado_em', { ascending: true });
+    if (error) { box.textContent = /receitas_acesso/.test(error.message) ? 'Rode o trecho novo do schema.sql no Supabase.' : error.message; return; }
+    box.innerHTML = (data || []).map(r =>
+      `<span>${escapar(r.email)} · <button type="button" class="pl-link-mini" data-rx-tirar="${escapar(r.email)}">tirar acesso</button></span>`).join('') || '<span>Ninguém liberado ainda.</span>';
+  }
+
+  async function liberarReceitas() {
+    const campo = document.getElementById('pl-rx-email');
+    const saida = document.getElementById('pl-rx-msg');
+    const email = campo.value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { saida.textContent = 'E-mail inválido.'; return; }
+    const { data: { session } } = await sb.auth.getSession();
+    const { error } = await sb.from('receitas_acesso').upsert({ email, liberado_por: session.user.id }, { onConflict: 'email', ignoreDuplicates: true });
+    saida.textContent = error ? 'Não foi possível liberar: ' + error.message : `${email} liberado. Se ainda não tiver conta na Sina, convide acima.`;
+    if (!error) campo.value = '';
+    listarAcessoReceitas();
+  }
+
+  async function tirarReceitas(email) {
+    if (!window.confirm(`Tirar o acesso de ${email} às receitas?`)) return;
+    const { error } = await sb.from('receitas_acesso').delete().eq('email', email);
+    document.getElementById('pl-rx-msg').textContent = error ? 'Não foi possível tirar: ' + error.message : `Acesso de ${email} retirado.`;
+    listarAcessoReceitas();
   }
 
   async function importarArquivo() {
