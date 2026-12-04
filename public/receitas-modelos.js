@@ -24,19 +24,21 @@
           <button type="button" class="btn-inline btn-primary" id="mmNovo">+ Novo modelo</button>
         </div>
         <div class="sep"></div>
-        <h3 style="font-size:15px">Cabeçalho dos seus modelos</h3>
-        <div class="muted">Vai no topo de cada PDF e embaixo da linha de assinatura.</div>
-        <div class="field">
-          <label for="mmCabTitulo">Nome e registro</label>
-          <input id="mmCabTitulo" class="input" maxlength="200" placeholder="Ex.: Dr. Fulano de Tal · CRM-PR 00000">
+        <h3 style="font-size:15px">Logos do cabeçalho</h3>
+        <div class="muted">Até 2 imagens (PNG ou JPG) no topo dos seus modelos: com uma, ela fica no centro; com duas, uma de cada lado. Embaixo vai só a linha para carimbo e assinatura.</div>
+        <div class="mm-logos">
+          <div class="mm-logo" data-slot="1">
+            <div class="mm-logo-img" id="mmLogo1Img"><span>Logo 1</span></div>
+            <label class="btn outline btn-mini mm-logo-btn">Escolher<input type="file" accept="image/png,image/jpeg" data-logo="1" hidden></label>
+            <button type="button" class="mm-tirar" data-tirar="1">Tirar</button>
+          </div>
+          <div class="mm-logo" data-slot="2">
+            <div class="mm-logo-img" id="mmLogo2Img"><span>Logo 2</span></div>
+            <label class="btn outline btn-mini mm-logo-btn">Escolher<input type="file" accept="image/png,image/jpeg" data-logo="2" hidden></label>
+            <button type="button" class="mm-tirar" data-tirar="2">Tirar</button>
+          </div>
         </div>
-        <div class="field">
-          <label for="mmCabLinhas">Linhas abaixo <span class="opt">(serviço, endereço, telefone)</span></label>
-          <textarea id="mmCabLinhas" class="input" rows="3" maxlength="1000" placeholder="Ex.: Cirurgia Geral · Hospital Universitário Cajuru&#10;Av. São José, 300 · Curitiba/PR"></textarea>
-        </div>
-        <div class="actions">
-          <button type="button" class="btn-inline btn-ghost" id="mmCabSalvar">Salvar cabeçalho</button>
-        </div>
+        <div class="tiny" id="mmLogoMsg"></div>
       </div>
 
       <div id="mmEditor" style="display:none">
@@ -63,6 +65,13 @@
           <div class="tiny">Marque para receitas controladas. Nesse caso o sexo também é pedido, e o nome sai como "Nome (Feminino)".</div>
         </div>
         <div class="field">
+          <label class="ni mm-vias"><input type="checkbox" id="mmVias"> Receita de duas vias</label>
+          <div class="seg" id="mmViasLayout" role="radiogroup" aria-label="Como imprimir as duas vias" style="display:none;margin-top:8px">
+            <label class="seg-opt"><input type="radio" name="mmLayout" value="lado" checked><span>Mesma A4 deitada (lado a lado)</span></label>
+            <label class="seg-opt"><input type="radio" name="mmLayout" value="separadas"><span>Duas folhas A4</span></label>
+          </div>
+        </div>
+        <div class="field" id="mmCampoTam">
           <label>Tamanho da folha</label>
           <div class="seg" role="radiogroup" aria-label="Tamanho da folha">
             <label class="seg-opt"><input type="radio" name="mmTam" value="A4" checked><span>A4</span></label>
@@ -93,7 +102,14 @@
     border:1px solid var(--chip-stroke);background:var(--chip);color:var(--brand-ink)}
   .mm-texto{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;line-height:1.5;min-height:200px}
   .mm-checks{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:4px}
-  .mm-checks .ni{font-size:14px;color:var(--ink)}
+  .mm-checks .ni, .mm-vias{font-size:14px;color:var(--ink)}
+  .mm-logos{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}
+  .mm-logo{display:flex;flex-direction:column;align-items:center;gap:6px}
+  .mm-logo-img{width:150px;height:72px;border:1px dashed var(--line-strong);border-radius:14px;display:flex;align-items:center;justify-content:center;
+    background:#fff;overflow:hidden;color:var(--faint);font-size:12px;font-weight:700}
+  .mm-logo-img img{max-width:92%;max-height:84%;object-fit:contain}
+  .mm-logo-btn{cursor:pointer}
+  .mm-tirar{appearance:none;border:0;background:none;cursor:pointer;font:inherit;font-size:12px;font-weight:700;color:var(--danger)}
   `;
 
   function $(id) { return document.getElementById(id); }
@@ -105,6 +121,7 @@
   function msgErro(e) { return String(e && e.message ? e.message : e); }
 
   let modelos = [];
+  const logos = { 1: null, 2: null };
   let editando = null; // id do modelo em edição (null = novo)
   let pdfPrevia = '';
 
@@ -136,7 +153,10 @@
     $('mmVoltar').addEventListener('click', mostrarLista);
     $('mmSalvar').addEventListener('click', salvar);
     $('mmPrevia').addEventListener('click', verPrevia);
-    $('mmCabSalvar').addEventListener('click', salvarCabecalho);
+    document.querySelectorAll('input[data-logo]').forEach(inp => inp.addEventListener('change', () => escolherLogo(inp)));
+    document.querySelectorAll('[data-tirar]').forEach(b => b.addEventListener('click', () => { logos[b.getAttribute('data-tirar')] = null; salvarCabecalho(); }));
+    $('mmVias').addEventListener('change', atualizarVias);
+    document.querySelectorAll('input[name="mmLayout"]').forEach(r => r.addEventListener('change', atualizarVias));
     ['mmNome', 'mmTexto'].forEach(id => $(id).addEventListener('input', () => { $('mmErro').textContent = ''; }));
     $('mmItens').addEventListener('click', ev => {
       const ed = ev.target.closest('[data-editar]');
@@ -163,8 +183,9 @@
     try {
       const r = await chamar('listarMeusModelos');
       modelos = r.modelos || [];
-      $('mmCabTitulo').value = (r.cabecalho && r.cabecalho.titulo) || '';
-      $('mmCabLinhas').value = (r.cabecalho && r.cabecalho.linhas) || '';
+      logos[1] = (r.cabecalho && r.cabecalho.logo1) || null;
+      logos[2] = (r.cabecalho && r.cabecalho.logo2) || null;
+      desenharLogos();
       desenharLista();
     } catch (e) {
       $('mmItens').innerHTML = '<div class="list-empty">⚠️ ' + escapeHtml(msgErro(e)) + '</div>';
@@ -191,6 +212,9 @@
     $('mmCpf').checked = !!(m && m.exigeCPF);
     $('mmEnd').checked = !!(m && m.exigeEnd);
     document.querySelectorAll('input[name="mmTam"]').forEach(r => { r.checked = r.value === ((m && m.tamanho) || 'A4'); });
+    $('mmVias').checked = !!(m && Number(m.vias) === 2);
+    document.querySelectorAll('input[name="mmLayout"]').forEach(r => { r.checked = r.value === ((m && m.viasLayout) || 'lado'); });
+    atualizarVias();
     $('mmErro').textContent = '';
     $('mmLista').style.display = 'none';
     $('mmEditor').style.display = '';
@@ -205,7 +229,9 @@
       texto: $('mmTexto').value,
       exigeCPF: $('mmCpf').checked,
       exigeEnd: $('mmEnd').checked,
-      tamanho: tam ? tam.value : 'A4'
+      tamanho: tam ? tam.value : 'A4',
+      vias: $('mmVias').checked ? 2 : 1,
+      viasLayout: (document.querySelector('input[name="mmLayout"]:checked') || {}).value || 'lado'
     };
   }
 
@@ -235,7 +261,6 @@
 
   function verPrevia() {
     const r = rascunho();
-    r.cabecalho = { titulo: $('mmCabTitulo').value, linhas: $('mmCabLinhas').value };
     // abre a aba já, antes da resposta, para o navegador não bloquear o pop-up
     const aba = window.open('', '_blank');
     return comBotao($('mmPrevia'), 'Gerando…', async () => {
@@ -265,15 +290,66 @@
     }
   }
 
-  function salvarCabecalho() {
-    return comBotao($('mmCabSalvar'), 'Salvando…', async () => {
-      try {
-        await chamar('salvarCabecalho', { titulo: $('mmCabTitulo').value, linhas: $('mmCabLinhas').value });
-        toast('Cabeçalho salvo');
-      } catch (e) {
-        toast(msgErro(e));
-      }
+  // com duas vias, o tamanho é fixo: meia folha (lado a lado) ou A4 (separadas)
+  function atualizarVias() {
+    const duas = $('mmVias').checked;
+    $('mmViasLayout').style.display = duas ? '' : 'none';
+    $('mmCampoTam').style.display = duas ? 'none' : '';
+  }
+
+  function desenharLogos() {
+    [1, 2].forEach(n => {
+      $('mmLogo' + n + 'Img').innerHTML = logos[n] ? `<img alt="Logo ${n}" src="${logos[n]}">` : `<span>Logo ${n}</span>`;
+      document.querySelector(`[data-tirar="${n}"]`).style.visibility = logos[n] ? 'visible' : 'hidden';
     });
+  }
+
+  // reduz a imagem no navegador (máx. 600×240) antes de guardar
+  function reduzir(arquivo) {
+    return new Promise((ok, falha) => {
+      const leitor = new FileReader();
+      leitor.onerror = () => falha(new Error('Não foi possível ler a imagem.'));
+      leitor.onload = () => {
+        const img = new Image();
+        img.onerror = () => falha(new Error('Arquivo de imagem inválido.'));
+        img.onload = () => {
+          const k = Math.min(1, 600 / img.width, 240 / img.height);
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.width * k));
+          c.height = Math.max(1, Math.round(img.height * k));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          let url = c.toDataURL('image/png');
+          if (url.length > 380000) url = c.toDataURL('image/jpeg', 0.9);
+          ok(url);
+        };
+        img.src = leitor.result;
+      };
+      leitor.readAsDataURL(arquivo);
+    });
+  }
+
+  async function escolherLogo(inp) {
+    const arq = inp.files && inp.files[0];
+    inp.value = '';
+    if (!arq) return;
+    try {
+      logos[inp.getAttribute('data-logo')] = await reduzir(arq);
+      await salvarCabecalho();
+    } catch (e) {
+      $('mmLogoMsg').textContent = msgErro(e);
+    }
+  }
+
+  async function salvarCabecalho() {
+    $('mmLogoMsg').textContent = 'Salvando…';
+    try {
+      await chamar('salvarCabecalho', { logo1: logos[1], logo2: logos[2] });
+      if (!logos[1] && logos[2]) { logos[1] = logos[2]; logos[2] = null; }
+      desenharLogos();
+      $('mmLogoMsg').textContent = 'Logos salvas.';
+    } catch (e) {
+      $('mmLogoMsg').textContent = msgErro(e);
+    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', montar);

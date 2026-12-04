@@ -439,6 +439,12 @@ create table if not exists public.receitas_modelos (
 alter table public.receitas_modelos add column if not exists tamanho text not null default 'A4';
 alter table public.receitas_modelos drop constraint if exists receitas_modelos_tamanho;
 alter table public.receitas_modelos add constraint receitas_modelos_tamanho check (tamanho in ('A4', 'A5'));
+-- receita de duas vias: 'lado' = as duas na mesma A4 deitada; 'separadas' = duas A4
+alter table public.receitas_modelos add column if not exists vias smallint not null default 1;
+alter table public.receitas_modelos add column if not exists vias_layout text not null default 'lado';
+alter table public.receitas_modelos drop constraint if exists receitas_modelos_vias;
+alter table public.receitas_modelos add constraint receitas_modelos_vias
+  check (vias in (1, 2) and vias_layout in ('lado', 'separadas'));
 alter table public.receitas_modelos enable row level security;
 drop policy if exists receitas_modelos_dono on public.receitas_modelos;
 create policy receitas_modelos_dono on public.receitas_modelos for all to authenticated
@@ -452,6 +458,13 @@ create table if not exists public.receitas_cabecalho (
   linhas         text not null default '' check (length(linhas) <= 1000),
   atualizado_em  timestamptz not null default now()
 );
+-- até 2 logos (imagem PNG/JPEG em data URL, já reduzida no navegador)
+alter table public.receitas_cabecalho add column if not exists logo1 text;
+alter table public.receitas_cabecalho add column if not exists logo2 text;
+alter table public.receitas_cabecalho drop constraint if exists receitas_cabecalho_logos;
+alter table public.receitas_cabecalho add constraint receitas_cabecalho_logos check (
+  (logo1 is null or (logo1 like 'data:image/%' and length(logo1) <= 400000)) and
+  (logo2 is null or (logo2 like 'data:image/%' and length(logo2) <= 400000)));
 alter table public.receitas_cabecalho enable row level security;
 drop policy if exists receitas_cabecalho_dono on public.receitas_cabecalho;
 create policy receitas_cabecalho_dono on public.receitas_cabecalho for all to authenticated

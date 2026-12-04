@@ -9,7 +9,7 @@
 // Dados de paciente só passam por aqui: nada é gravado no banco nem no log.
 const { PDFDocument } = require('pdf-lib');
 const { clienteDoPedido, lerCorpo } = require('../lib/http');
-const { pdfDoModelo, dataHoje } = require('../lib/receitas-pdf');
+const { pdfDoModeloComVias, dataHoje } = require('../lib/receitas-pdf');
 
 const NO_APPS_SCRIPT = {
   listarReceitas: 'listarReceitas',
@@ -104,15 +104,18 @@ function erroDeValidacao(msg) { return new ErroDoApp(msg); }
 
 async function meusModelos(sb) {
   const { data, error } = await sb.from('receitas_modelos')
-    .select('id, nome, texto, exige_cpf, exige_end, tamanho').order('nome');
+    .select('id, nome, texto, exige_cpf, exige_end, tamanho, vias, vias_layout').order('nome');
   if (error) throw new Error(error.message);
-  return (data || []).map(m => ({ id: m.id, nome: m.nome, texto: m.texto, exigeCPF: m.exige_cpf, exigeEnd: m.exige_end, tamanho: m.tamanho }));
+  return (data || []).map(m => ({
+    id: m.id, nome: m.nome, texto: m.texto, exigeCPF: m.exige_cpf, exigeEnd: m.exige_end,
+    tamanho: m.tamanho, vias: m.vias || 1, viasLayout: m.vias_layout || 'lado'
+  }));
 }
 
 async function meuCabecalho(sb) {
-  const { data, error } = await sb.from('receitas_cabecalho').select('titulo, linhas').maybeSingle();
+  const { data, error } = await sb.from('receitas_cabecalho').select('logo1, logo2').maybeSingle();
   if (error) throw new Error(error.message);
-  return data || { titulo: '', linhas: '' };
+  return data || { logo1: null, logo2: null };
 }
 
 function normNome(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase(); }
@@ -132,7 +135,9 @@ async function salvarModelo(sb, usuario, m) {
   }
   const linha = {
     nome, texto, exige_cpf: !!m.exigeCPF, exige_end: !!m.exigeEnd,
-    tamanho: m.tamanho === 'A5' ? 'A5' : 'A4', atualizado_em: new Date().toISOString()
+    tamanho: m.tamanho === 'A5' ? 'A5' : 'A4',
+    vias: Number(m.vias) === 2 ? 2 : 1, vias_layout: m.viasLayout === 'separadas' ? 'separadas' : 'lado',
+    atualizado_em: new Date().toISOString()
   };
   const q = m.id
     ? sb.from('receitas_modelos').update(linha).eq('id', m.id).eq('user_id', usuario.id)
@@ -152,12 +157,20 @@ async function apagarModelo(sb, usuario, id) {
   return { ok: true };
 }
 
+function logoValida(url) {
+  if (url == null || url === '') return null;
+  url = String(url);
+  if (!/^data:image\/(png|jpe?g);base64,[A-Za-z0-9+/=]+$/i.test(url)) throw erroDeValidacao('A logo precisa ser uma imagem PNG ou JPG.');
+  if (url.length > 400000) throw erroDeValidacao('Logo grande demais. Use uma imagem menor.');
+  return url;
+}
+
 async function salvarCabecalho(sb, usuario, c) {
   c = c || {};
-  const titulo = String(c.titulo || '').trim().slice(0, 200);
-  const linhas = String(c.linhas || '').replace(/\r\n?/g, '\n').trim().slice(0, 1000);
-  const { error } = await sb.from('receitas_cabecalho')
-    .upsert({ user_id: usuario.id, titulo, linhas, atualizado_em: new Date().toISOString() }, { onConflict: 'user_id' });
+  const linha = { user_id: usuario.id, logo1: logoValida(c.logo1), logo2: logoValida(c.logo2), atualizado_em: new Date().toISOString() };
+  // se só uma logo, ela fica sempre na posição 1
+  if (!linha.logo1 && linha.logo2) { linha.logo1 = linha.logo2; linha.logo2 = null; }
+  const { error } = await sb.from('receitas_cabecalho').upsert(linha, { onConflict: 'user_id' });
   if (error) throw new Error(error.message);
   return { ok: true };
 }
@@ -240,7 +253,7 @@ async function emitir(sb, p) {
   const campos = camposDoPaciente(p);
   const lista = [];
   for (const n of selecionadas) {
-    if (porNome.has(n)) lista.push(Buffer.from(await pdfDoModelo(porNome.get(n), cab, campos)).toString('base64'));
+    if (porNome.has(n)) lista.push(Buffer.from(await pdfDoModeloComVias(porNome.get(n), cab, campos)).toString('base64'));
     else if (pdfPlanilha.has(n)) lista.push(pdfPlanilha.get(n));
   }
   lista.push(...opcionais);
@@ -255,9 +268,13 @@ async function previa(sb, m) {
     NOME: 'Maria da Silva', DATA: dataHoje(), CPF: '000.000.000-00',
     END: 'Rua Exemplo, 123 - Centro, Curitiba/PR - CEP 80000-000', SEXO: 'Feminino', nomeComSexo: 'Maria da Silva (Feminino)'
   };
-  const modelo = { nome: String((m && m.nome) || 'Prévia'), texto: String((m && m.texto) || ''), exigeCPF: !!(m && m.exigeCPF), exigeEnd: !!(m && m.exigeEnd), tamanho: m && m.tamanho === 'A5' ? 'A5' : 'A4' };
-  const cab = (m && m.cabecalho) || await meuCabecalho(sb);
-  return { pdfBase64: Buffer.from(await pdfDoModelo(modelo, cab, exemplo)).toString('base64'), nomeArquivo: 'Previa - ' + modelo.nome + '.pdf' };
+  m = m || {};
+  const modelo = {
+    nome: String(m.nome || 'Prévia'), texto: String(m.texto || ''), exigeCPF: !!m.exigeCPF, exigeEnd: !!m.exigeEnd,
+    tamanho: m.tamanho === 'A5' ? 'A5' : 'A4', vias: Number(m.vias) === 2 ? 2 : 1, viasLayout: m.viasLayout === 'separadas' ? 'separadas' : 'lado'
+  };
+  const cab = await meuCabecalho(sb);
+  return { pdfBase64: Buffer.from(await pdfDoModeloComVias(modelo, cab, exemplo)).toString('base64'), nomeArquivo: 'Previa - ' + modelo.nome + '.pdf' };
 }
 
 async function executar(fn, args, c) {
