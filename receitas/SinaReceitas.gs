@@ -553,6 +553,7 @@ function rxTabelaEmTexto_(tab, linhas, porParagrafo, tipos, extra) {
   if (colunas.length === 2 && texto(colunas[0]) && texto(colunas[0]) === texto(colunas[1])) {
     extra.duasVias = true;
     colunas = [colunas[0]];
+    linhas.push('[[duas vias]]'); // a Sina põe as duas vias lado a lado nesta folha
   }
   // linha a linha da tabela; dentro da linha, célula por célula
   var nLinhas = colunas.length ? colunas[0].length : 0;

@@ -79,7 +79,7 @@
         </div>
         <div class="field">
           <label>Imagem (opcional)</label>
-          <div class="tiny" style="margin-bottom:6px">Escreva <code>[[imagem]]</code> no texto onde ela entra: fica à esquerda, com o texto seguinte ao lado. <code>[[nova página]]</code> começa outra folha, com cabeçalho e assinatura próprios.</div>
+          <div class="tiny" style="margin-bottom:6px">Escreva <code>[[imagem]]</code> no texto onde ela entra: fica à esquerda, com o texto seguinte ao lado. <code>[[nova página]]</code> começa outra folha, com cabeçalho e assinatura próprios. Numa folha, <code>[[duas vias]]</code> põe a 1ª e a 2ª via lado a lado na A4 deitada, e <code>[[folha deitada]]</code> com <code>[[imagem]]</code> deixa a imagem na metade esquerda e o texto na direita.</div>
           <div class="mm-img" id="mmImgBox"></div>
           <div class="mm-checks">
             <label class="btn-inline btn-ghost mm-img-btn">Escolher imagem<input type="file" accept="image/png,image/jpeg" id="mmImgArq" hidden></label>

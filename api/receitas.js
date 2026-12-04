@@ -565,6 +565,45 @@ function detectarDuasVias(texto) {
   return null;
 }
 
+// Monta o texto do modelo a partir do Docs. Com várias folhas, cada folha ganha o
+// seu layout: [[duas vias]] (mesmo texto duas vezes na A4 deitada) ou
+// [[folha deitada]] (imagem à esquerda, texto à direita).
+const RE_QUEBRA = /^[ \t]*\[\[\s*nova\s+p[aá]gina\s*\]\][ \t]*$/gim;
+const RE_DUAS = /^[ \t]*\[\[\s*duas\s+vias\s*\]\][ \t]*\n?/gim;
+const RE_IMG = /^[ \t]*\[\[\s*imagem\s*\]\][ \t]*$/im;
+function montarFolhas(it, ehDocumento) {
+  const bruto = String(it.texto || '').replace(/\r\n?/g, '\n');
+  const partes = bruto.split(RE_QUEBRA).filter(t => t.trim());
+  const tiradas = [], avisos = [];
+  const marcouDuas = t => { RE_DUAS.lastIndex = 0; const r = RE_DUAS.test(t); RE_DUAS.lastIndex = 0; return r; };
+  if (partes.length <= 1) {
+    let { texto, tiradas: tr, rotuloVia } = limparTextoImportado(bruto.replace(RE_DUAS, ''), ehDocumento, false);
+    tiradas.push(...tr);
+    let vias = 1, layout = 'lado';
+    if (marcouDuas(bruto) || it.duasVias) vias = 2;
+    else if (it.deitado && RE_IMG.test(texto)) texto = '[[folha deitada]]\n' + texto;
+    else if (it.deitado) {
+      const unica = detectarDuasVias(texto);
+      if (unica) { texto = unica; vias = 2; } else avisos.push('era uma folha deitada: confira o texto');
+    }
+    if (vias === 1 && rotuloVia && !/\[\[\s*folha/i.test(texto)) { vias = 2; layout = it.deitado ? 'lado' : 'separadas'; }
+    return { texto, vias, layout, tiradas, avisos };
+  }
+  const folhas = partes.map((parte, i) => {
+    const duas = marcouDuas(parte);
+    const limpo = limparTextoImportado(parte.replace(RE_DUAS, ''), ehDocumento, false);
+    tiradas.push(...limpo.tiradas);
+    let t = limpo.texto;
+    if (duas) return '[[duas vias]]\n' + t;
+    const unica = detectarDuasVias(t);
+    if (unica) return '[[duas vias]]\n' + unica;
+    if (it.deitado && RE_IMG.test(t)) return '[[folha deitada]]\n' + t;
+    if (it.deitado) avisos.push('folha ' + (i + 1) + ' era deitada: confira o layout');
+    return t;
+  });
+  return { texto: folhas.join('\n[[nova página]]\n'), vias: 1, layout: 'lado', tiradas, avisos };
+}
+
 async function importarLote(sb, usuario, o) {
   const inicio = Math.max(0, parseInt((o && o.inicio) || 0, 10));
   const r = await chamarAppsScript('exportarModelos', [{ inicio, qtd: 6 }]);
@@ -581,17 +620,11 @@ async function importarLote(sb, usuario, o) {
     if (somente && !somente.has(it.chave || '') && !somente.has(it.nome)) continue;
     if (it.erro || !String(it.texto || '').trim()) { avisos.push({ nome: it.nome, motivo: it.erro ? 'não abriu: ' + it.erro : 'documento vazio' }); continue; }
     const doc = it.chave ? DOC_POR_CHAVE.get(it.chave) : null;
-    // com várias folhas ([[nova página]]), a "2ª via" escrita é só de uma folha: fica como está
-    const limpo = limparTextoImportado(it.texto, !!doc, /\[\[\s*nova\s+p[aá]gina\s*\]\]/i.test(it.texto));
-    let texto = limpo.texto, vias = 1, layout = 'lado';
-    if (it.duasVias) vias = 2;
-    else if (it.deitado) {
-      const unica = detectarDuasVias(texto);
-      if (unica) { texto = unica; vias = 2; }
-      else avisos.push({ nome: it.nome, motivo: 'era uma folha deitada: confira o texto' });
-    }
-    // modelo com "1ª via / 2ª via" escrito, mas uma via só na folha: duas folhas A4
-    if (vias === 1 && limpo.rotuloVia) { vias = 2; layout = it.deitado ? 'lado' : 'separadas'; }
+    const f = montarFolhas(it, !!doc);
+    let texto = f.texto;
+    const vias = f.vias, layout = f.layout;
+    const limpo = { tiradas: f.tiradas };
+    f.avisos.forEach(m => avisos.push({ nome: it.nome, motivo: m }));
     if (!texto.trim()) { avisos.push({ nome: it.nome, motivo: 'sobrou só cabeçalho: escreva a medicação' }); texto = '(escreva aqui)'; }
     const conhecidos = new Set(['NOME', 'DATA', 'CPF', 'END', 'SEXO'].concat(doc ? doc.campos : []));
     const estranhos = [...new Set((texto.match(/<<\s*([A-Z_]+)\s*>>/g) || []).map(x => x.replace(/[<>\s]/g, '')))].filter(k => !conhecidos.has(k));
