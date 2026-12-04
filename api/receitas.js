@@ -23,7 +23,7 @@ class ErroDoApp extends Error {}
 async function chamarAppsScript(fn, args) {
   const url = String(process.env.RECEITAS_GAS_URL || '').trim();
   const segredo = String(process.env.RECEITAS_GAS_SEGREDO || '').trim();
-  if (!url || !segredo) throw new Error('Faltam RECEITAS_GAS_URL e RECEITAS_GAS_SEGREDO nas variáveis da Vercel.');
+  if (!url || !segredo) throw new Error('Faltam RECEITAS_GAS_URL e RECEITAS_GAS_SEGREDO nas variáveis da Vercel (' + (process.env.VERCEL_ENV || 'local') + '). Depois de criar ou mudar variável, faça um deploy novo.');
   let r;
   try {
     // text/plain: o Apps Script lê o corpo cru; ele responde com um redirecionamento
