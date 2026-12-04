@@ -421,3 +421,40 @@ grant execute on function public.tem_acesso_receitas() to authenticated;
 insert into public.receitas_acesso (email)
   select lower(email) from public.perfis where is_admin
   on conflict (email) do nothing;
+
+-- Modelos de receita criados pelo próprio usuário em /receitas (cada um vê só
+-- os seus) e o cabeçalho que vai no PDF desses modelos. Não têm dado de paciente:
+-- os campos <<NOME>>, <<DATA>>, <<CPF>>, <<END>> e <<SEXO>> são trocados na hora.
+create table if not exists public.receitas_modelos (
+  id             uuid primary key default gen_random_uuid(),
+  user_id        uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  nome           text not null check (length(trim(nome)) between 1 and 120),
+  texto          text not null check (length(texto) <= 20000),
+  exige_cpf      boolean not null default false,
+  exige_end      boolean not null default false,
+  criado_em      timestamptz not null default now(),
+  atualizado_em  timestamptz not null default now(),
+  unique (user_id, nome)
+);
+alter table public.receitas_modelos add column if not exists tamanho text not null default 'A4';
+alter table public.receitas_modelos drop constraint if exists receitas_modelos_tamanho;
+alter table public.receitas_modelos add constraint receitas_modelos_tamanho check (tamanho in ('A4', 'A5'));
+alter table public.receitas_modelos enable row level security;
+drop policy if exists receitas_modelos_dono on public.receitas_modelos;
+create policy receitas_modelos_dono on public.receitas_modelos for all to authenticated
+  using (user_id = auth.uid() and public.tem_acesso_receitas())
+  with check (user_id = auth.uid() and public.tem_acesso_receitas());
+grant select, insert, update, delete on public.receitas_modelos to authenticated;
+
+create table if not exists public.receitas_cabecalho (
+  user_id        uuid primary key default auth.uid() references auth.users(id) on delete cascade,
+  titulo         text not null default '' check (length(titulo) <= 200),
+  linhas         text not null default '' check (length(linhas) <= 1000),
+  atualizado_em  timestamptz not null default now()
+);
+alter table public.receitas_cabecalho enable row level security;
+drop policy if exists receitas_cabecalho_dono on public.receitas_cabecalho;
+create policy receitas_cabecalho_dono on public.receitas_cabecalho for all to authenticated
+  using (user_id = auth.uid() and public.tem_acesso_receitas())
+  with check (user_id = auth.uid() and public.tem_acesso_receitas());
+grant select, insert, update, delete on public.receitas_cabecalho to authenticated;

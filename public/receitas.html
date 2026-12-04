@@ -388,6 +388,11 @@
     .aviso-modal{margin:12px 0 0}
     .aviso-linha{margin:-4px 0 6px}
 
+    /* modelos próprios */
+    .req-badge.meu{background:var(--grad); border-color:transparent; color:#fff}
+    .titulo-receitas{justify-content:space-between}
+    .btn-mini{padding:6px 12px; font-size:13px; border-radius:999px; font-weight:700}
+
   </style>
 </head>
 <body>
@@ -431,7 +436,7 @@
 
         <div class="sep"></div>
 
-        <h3>Receitas</h3>
+        <h3 class="titulo-receitas">Receitas <button type="button" class="btn outline btn-mini" id="btnMeusModelos">✎ Meus modelos</button></h3>
         <div class="tiny aviso-linha">Confira no PDF a dose e a posologia de cada receita antes de assinar.</div>
         <div class="filters">
           <label class="pill">
@@ -757,14 +762,22 @@
     const acList = document.getElementById('acList');
     const onlyFav = document.getElementById('onlyFav');
 
+    const PROPRIOS = new Set();       // modelos criados pelo próprio usuário (Meus modelos)
+    function carregarListaReceitas(){
     google.script.run
       .withSuccessHandler(function(opts){
+        // recarga: tira da seleção o que não existe mais (modelo apagado ou renomeado)
+        const novos = new Set((Array.isArray(opts) ? opts : []).map(o => (o && typeof o === 'object') ? o.nome : o));
+        Array.from(SELECTED).forEach(n => { if (ALL_OPTS.includes(n) && !novos.has(n)) SELECTED.delete(n); });
+        ALL_OPTS.forEach(n => { REQ_CPF.delete(n); REQ_END.delete(n); });
         ALL_OPTS = [];
+        PROPRIOS.clear();
         (Array.isArray(opts) ? opts : []).forEach(o => {
           // Formato {nome, exigeCPF, exigeEnd}; aceita string simples por segurança
           const nome = (o && typeof o === 'object') ? o.nome : o;
           if (!nome) return;
           ALL_OPTS.push(nome);
+          if (o && o.proprio) PROPRIOS.add(nome);
           if (o && o.exigeCPF) REQ_CPF.add(nome);
           if (o && o.exigeEnd) REQ_END.add(nome);
         });
@@ -774,6 +787,9 @@
         listWrap.innerHTML = '<div class="list-empty">⚠️ Erro ao carregar receitas: ' + escapeHtml(err && err.message ? err.message : err) + '</div>';
       })
       .listarReceitas();
+    }
+    carregarListaReceitas();
+    window.carregarReceitas = carregarListaReceitas;
 
     // Documentos opcionais (atestado, sutura etc.): também podem exigir CPF/endereço (coluna D)
     const DOC_NOMES = {};   // chave -> nome exibido (ex.: sutura -> "Cuidados pós sutura")
@@ -916,6 +932,7 @@
       let s = '';
       if (REQ_CPF.has(nome)) s += '<span class="req-badge" title="Exige CPF">CPF</span>';
       if (REQ_END.has(nome)) s += '<span class="req-badge end" title="Exige endereço">END</span>';
+      if (PROPRIOS.has(nome)) s += '<span class="req-badge meu" title="Modelo criado por você">MEU</span>';
       return s;
     }
     function exigenciasDe(lista){
@@ -1638,5 +1655,6 @@
       clearTimeout(t._h); t._h=setTimeout(()=>{ t.style.display='none'; }, 2000);
     }
   </script>
+  <script src="/receitas-modelos.js"></script>
 </body>
 </html>

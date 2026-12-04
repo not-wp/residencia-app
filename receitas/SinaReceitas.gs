@@ -265,6 +265,8 @@ function rxGerarPdfs(payload) {
   var pdfs = rxGerarEmParalelo_(trabalhos);
   return {
     pdfs: pdfs.map(function (b) { return Utilities.base64Encode(b); }),
+    // quantos dos primeiros PDFs são receitas (o resto são os documentos opcionais)
+    receitasGeradas: receitasSel.filter(function (op) { return mapa[op]; }),
     nomeArquivo: 'Documentos - ' + nomePaciente + ' - ' + fmt(hoje, 'yyyy-MM-dd HHmm') + '.pdf'
   };
 }

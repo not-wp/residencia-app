@@ -9,6 +9,7 @@
 // Dados de paciente só passam por aqui: nada é gravado no banco nem no log.
 const { PDFDocument } = require('pdf-lib');
 const { clienteDoPedido, lerCorpo } = require('../lib/http');
+const { pdfDoModelo, dataHoje } = require('../lib/receitas-pdf');
 
 const NO_APPS_SCRIPT = {
   listarReceitas: 'listarReceitas',
@@ -94,14 +95,193 @@ async function temAcesso(sb) {
   return data === true;
 }
 
-async function executar(fn, args) {
+// ---------------------------------------------------------------------------
+// Modelos próprios (tabela receitas_modelos; o RLS garante que cada um só vê os seus)
+// ---------------------------------------------------------------------------
+const SEXO_TEXTO = { M: 'Masculino', F: 'Feminino', NA: '' };
+
+function erroDeValidacao(msg) { return new ErroDoApp(msg); }
+
+async function meusModelos(sb) {
+  const { data, error } = await sb.from('receitas_modelos')
+    .select('id, nome, texto, exige_cpf, exige_end, tamanho').order('nome');
+  if (error) throw new Error(error.message);
+  return (data || []).map(m => ({ id: m.id, nome: m.nome, texto: m.texto, exigeCPF: m.exige_cpf, exigeEnd: m.exige_end, tamanho: m.tamanho }));
+}
+
+async function meuCabecalho(sb) {
+  const { data, error } = await sb.from('receitas_cabecalho').select('titulo, linhas').maybeSingle();
+  if (error) throw new Error(error.message);
+  return data || { titulo: '', linhas: '' };
+}
+
+function normNome(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase(); }
+
+async function salvarModelo(sb, usuario, m) {
+  m = m || {};
+  const nome = String(m.nome || '').replace(/\s+/g, ' ').trim();
+  const texto = String(m.texto || '').replace(/\r\n?/g, '\n').trim();
+  if (!nome) throw erroDeValidacao('Dê um nome ao modelo.');
+  if (nome.length > 120) throw erroDeValidacao('Nome longo demais (máximo 120 caracteres).');
+  if (!texto) throw erroDeValidacao('Escreva o texto do modelo.');
+  if (texto.length > 20000) throw erroDeValidacao('Texto longo demais.');
+  // o nome não pode repetir o de um modelo da planilha (a lista é uma só)
+  const planilha = await chamarAppsScript('listarReceitas', []).catch(() => []);
+  if ((planilha || []).some(r => normNome(r.nome) === normNome(nome))) {
+    throw erroDeValidacao('Já existe uma receita com esse nome na lista. Use outro nome.');
+  }
+  const linha = {
+    nome, texto, exige_cpf: !!m.exigeCPF, exige_end: !!m.exigeEnd,
+    tamanho: m.tamanho === 'A5' ? 'A5' : 'A4', atualizado_em: new Date().toISOString()
+  };
+  const q = m.id
+    ? sb.from('receitas_modelos').update(linha).eq('id', m.id).eq('user_id', usuario.id)
+    : sb.from('receitas_modelos').insert(Object.assign({ user_id: usuario.id }, linha));
+  const { data, error } = await q.select('id').maybeSingle();
+  if (error) {
+    if (/duplicate|unique/i.test(error.message)) throw erroDeValidacao('Você já tem um modelo com esse nome.');
+    throw new Error(error.message);
+  }
+  if (!data) throw erroDeValidacao('Modelo não encontrado.');
+  return { id: data.id };
+}
+
+async function apagarModelo(sb, usuario, id) {
+  const { error } = await sb.from('receitas_modelos').delete().eq('id', String(id || '')).eq('user_id', usuario.id);
+  if (error) throw new Error(error.message);
+  return { ok: true };
+}
+
+async function salvarCabecalho(sb, usuario, c) {
+  c = c || {};
+  const titulo = String(c.titulo || '').trim().slice(0, 200);
+  const linhas = String(c.linhas || '').replace(/\r\n?/g, '\n').trim().slice(0, 1000);
+  const { error } = await sb.from('receitas_cabecalho')
+    .upsert({ user_id: usuario.id, titulo, linhas, atualizado_em: new Date().toISOString() }, { onConflict: 'user_id' });
+  if (error) throw new Error(error.message);
+  return { ok: true };
+}
+
+function cpfValido(cpf) {
+  cpf = String(cpf || '').replace(/\D/g, '');
+  if (cpf.length !== 11 || /^(\d)\1{10}$/.test(cpf)) return false;
+  const dv = (base, peso) => { let s = 0; for (let i = 0; i < base.length; i++) s += +base[i] * (peso - i); const r = (s * 10) % 11; return r === 10 ? 0 : r; };
+  return dv(cpf.slice(0, 9), 10) === +cpf[9] && dv(cpf.slice(0, 10), 11) === +cpf[10];
+}
+
+function camposDoPaciente(p) {
+  const nome = String(p.nome || '').trim();
+  const sexo = String(p.sexo || '').toUpperCase();
+  const sx = Object.prototype.hasOwnProperty.call(SEXO_TEXTO, sexo) ? SEXO_TEXTO[sexo] : '';
+  const cpf = String(p.cpf || '').replace(/\D/g, '');
+  return {
+    NOME: nome,
+    DATA: dataHoje(),
+    CPF: p.cpfNaoInformado === true ? 'Não informado' : (cpf.length === 11 ? cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4') : cpf),
+    END: p.endNaoInformado === true ? 'Não informado' : String(p.endereco || '').replace(/\s+/g, ' ').trim(),
+    SEXO: sx,
+    nomeComSexo: sx ? nome + ' (' + sx + ')' : nome
+  };
+}
+
+// Mesmas regras e mensagens do Apps Script (o front depende das mensagens).
+function validarProprios(p, proprios) {
+  if (!String(p.nome || '').trim()) throw erroDeValidacao('Informe o nome do paciente.');
+  const nomes = f => proprios.filter(f).map(m => m.nome);
+  const algo = nomes(m => m.exigeCPF || m.exigeEnd);
+  const sexo = String(p.sexo || '').toUpperCase();
+  if (algo.length && !Object.prototype.hasOwnProperty.call(SEXO_TEXTO, sexo)) {
+    throw erroDeValidacao('Sexo do paciente obrigatório para: ' + algo.join(', ') + '.');
+  }
+  const cpf = nomes(m => m.exigeCPF);
+  if (cpf.length && p.cpfNaoInformado !== true && !cpfValido(p.cpf)) {
+    throw erroDeValidacao('CPF inválido ou ausente. Obrigatório para: ' + cpf.join(', ') + '.');
+  }
+  if (p.cpfNaoInformado !== true && String(p.cpf || '').replace(/\D/g, '') && !cpfValido(p.cpf)) {
+    throw erroDeValidacao('O CPF informado é inválido.');
+  }
+  const end = nomes(m => m.exigeEnd);
+  if (end.length && p.endNaoInformado !== true && !String(p.endereco || '').trim()) {
+    throw erroDeValidacao('Endereço do paciente obrigatório para: ' + end.join(', ') + '.');
+  }
+}
+
+function temDocOpcional(p) {
+  const inteiro = v => /^\d+$/.test(String(v == null ? '' : v).trim()) && parseInt(v, 10) >= 1;
+  return inteiro(p.diasAtestado) || !!String(p.ambEspecialidade || '').trim() || inteiro(p.diasRetiradaPontos)
+    || !!String(p.psEspecialidade || '').trim() || !!String(p.motivoUBS || '').trim();
+}
+
+function nomeDoArquivo(nome) {
+  const agora = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date());
+  return 'Documentos - ' + nome + ' - ' + agora.replace(':', '') + '.pdf';
+}
+
+async function emitir(sb, p) {
+  p = p || {};
+  const selecionadas = Array.isArray(p.receitas) ? p.receitas.map(String) : [];
+  const meus = await meusModelos(sb);
+  const porNome = new Map(meus.map(m => [m.nome, m]));
+  const proprias = selecionadas.filter(n => porNome.has(n));
+  const daPlanilha = selecionadas.filter(n => !porNome.has(n));
+  validarProprios(p, proprias.map(n => porNome.get(n)));
+
+  // modelos da planilha e documentos opcionais: Apps Script
+  let gas = { pdfs: [], receitasGeradas: [] };
+  if (daPlanilha.length || temDocOpcional(p)) {
+    gas = await chamarAppsScript('gerarPdfs', [Object.assign({}, p, { receitas: daPlanilha })]);
+  }
+  const geradas = Array.isArray(gas.receitasGeradas) ? gas.receitasGeradas : daPlanilha;
+  const pdfPlanilha = new Map(geradas.map((n, i) => [n, gas.pdfs[i]]));
+  const opcionais = (gas.pdfs || []).slice(geradas.length);
+
+  // receitas na ordem em que foram escolhidas, depois os documentos opcionais
+  const cab = proprias.length ? await meuCabecalho(sb) : null;
+  const campos = camposDoPaciente(p);
+  const lista = [];
+  for (const n of selecionadas) {
+    if (porNome.has(n)) lista.push(Buffer.from(await pdfDoModelo(porNome.get(n), cab, campos)).toString('base64'));
+    else if (pdfPlanilha.has(n)) lista.push(pdfPlanilha.get(n));
+  }
+  lista.push(...opcionais);
+  if (!lista.length) {
+    throw erroDeValidacao('Selecione ao menos um documento: receita(s), atestado, encaminhamento, cuidados pós sutura, retorno ao PS ou carta à UBS.');
+  }
+  return { pdfBase64: await juntarPdfs(lista), nomeArquivo: gas.nomeArquivo || nomeDoArquivo(campos.NOME) };
+}
+
+async function previa(sb, m) {
+  const exemplo = {
+    NOME: 'Maria da Silva', DATA: dataHoje(), CPF: '000.000.000-00',
+    END: 'Rua Exemplo, 123 - Centro, Curitiba/PR - CEP 80000-000', SEXO: 'Feminino', nomeComSexo: 'Maria da Silva (Feminino)'
+  };
+  const modelo = { nome: String((m && m.nome) || 'Prévia'), texto: String((m && m.texto) || ''), exigeCPF: !!(m && m.exigeCPF), exigeEnd: !!(m && m.exigeEnd), tamanho: m && m.tamanho === 'A5' ? 'A5' : 'A4' };
+  const cab = (m && m.cabecalho) || await meuCabecalho(sb);
+  return { pdfBase64: Buffer.from(await pdfDoModelo(modelo, cab, exemplo)).toString('base64'), nomeArquivo: 'Previa - ' + modelo.nome + '.pdf' };
+}
+
+async function executar(fn, args, c) {
+  const sb = c && c.sb, usuario = c && c.usuario;
   if (fn === 'acesso') return { ok: true };
   if (fn === 'buscarCEP') return buscarCEP(args[0]);
+  if (fn === 'listarReceitas') {
+    const [planilha, meus] = await Promise.all([chamarAppsScript('listarReceitas', []), meusModelos(sb)]);
+    const nomes = new Set(meus.map(m => m.nome));
+    return (planilha || []).filter(r => !nomes.has(r.nome))
+      .concat(meus.map(m => ({ nome: m.nome, exigeCPF: m.exigeCPF, exigeEnd: m.exigeEnd, proprio: true })));
+  }
   if (NO_APPS_SCRIPT[fn]) return chamarAppsScript(NO_APPS_SCRIPT[fn], args.slice(0, 1));
-  if (fn === 'emitirDocumentos') {
-    const r = await chamarAppsScript('gerarPdfs', [args[0] || {}]);
-    if (!r || !Array.isArray(r.pdfs) || !r.pdfs.length) throw new Error('Nenhum documento foi gerado.');
-    return { pdfBase64: await juntarPdfs(r.pdfs), nomeArquivo: r.nomeArquivo || 'Documentos.pdf' };
+  if (fn === 'emitirDocumentos') return emitir(sb, args[0]);
+  if (fn === 'listarMeusModelos') {
+    const [modelos, cabecalho] = await Promise.all([meusModelos(sb), meuCabecalho(sb)]);
+    return { modelos, cabecalho };
+  }
+  if (fn === 'salvarModelo') return salvarModelo(sb, usuario, args[0]);
+  if (fn === 'apagarModelo') return apagarModelo(sb, usuario, args[0]);
+  if (fn === 'salvarCabecalho') return salvarCabecalho(sb, usuario, args[0]);
+  if (fn === 'previaModelo') {
+    const r = await previa(sb, args[0]);
+    return r;
   }
   const e = new Error('Função desconhecida.'); e.status = 400; throw e;
 }
@@ -120,7 +300,7 @@ async function handler(req, res) {
       res.status(403).json({ erro: 'Sua conta não tem acesso às receitas. Peça a liberação a quem administra a Sina.' });
       return;
     }
-    res.status(200).json({ resultado: await executar(fn, args) });
+    res.status(200).json({ resultado: await executar(fn, args, c) });
   } catch (e) {
     if (e instanceof ErroDoApp) { res.status(422).json({ erro: e.message }); return; }
     // só o nome da função e a mensagem: nunca os dados do paciente

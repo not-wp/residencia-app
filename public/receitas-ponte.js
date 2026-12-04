@@ -38,13 +38,14 @@
     return { status: r.status, ok: r.ok && corpo && !corpo.erro, corpo };
   }
 
-  function pdfDeBase64(b64) {
+  // principal = PDF do paciente (troca o anterior); prévias são liberadas por quem as pediu
+  function pdfDeBase64(b64, principal) {
     const bin = atob(b64);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    if (ultimoBlob) URL.revokeObjectURL(ultimoBlob);
-    ultimoBlob = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-    return ultimoBlob;
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    if (principal) { if (ultimoBlob) URL.revokeObjectURL(ultimoBlob); ultimoBlob = url; }
+    return url;
   }
 
   async function chamar(fn, args) {
@@ -53,8 +54,8 @@
     if (r.status === 403) { mostrarSemAcesso(); throw new Error((r.corpo && r.corpo.erro) || 'Sem acesso.'); }
     if (!r.ok) throw new Error((r.corpo && r.corpo.erro) || ('Erro do servidor (' + r.status + ')'));
     const res = r.corpo.resultado;
-    if (fn === 'emitirDocumentos' && res && res.pdfBase64) {
-      return { pdfUrl: pdfDeBase64(res.pdfBase64), nomeArquivo: res.nomeArquivo };
+    if (res && res.pdfBase64) {
+      return { pdfUrl: pdfDeBase64(res.pdfBase64, fn === 'emitirDocumentos'), nomeArquivo: res.nomeArquivo };
     }
     return res;
   }
