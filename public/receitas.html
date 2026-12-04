@@ -381,6 +381,13 @@
     #toast{background:#141620; border-radius:14px; font-weight:600}
     body.dark #toast{background:#ECEBFF; color:#141620}
 
+    /* aviso de responsabilidade */
+    .aviso-resp{margin:0 0 12px; padding:10px 14px; border-radius:14px; font-size:12.5px; line-height:1.45;
+      color:var(--muted); background:var(--surface); border:1px solid var(--line-strong); border-left:4px solid #FAB219}
+    .aviso-resp strong{color:var(--ink)}
+    .aviso-modal{margin:12px 0 0}
+    .aviso-linha{margin:-4px 0 6px}
+
   </style>
 </head>
 <body>
@@ -401,6 +408,9 @@
   </section>
 
   <div class="container">
+    <div class="aviso-resp" role="note">
+      <strong>Ferramenta de preenchimento.</strong> Ela só preenche os modelos e não confere nem se responsabiliza por medicamentos, doses ou posologias. Todo documento deve ser conferido e assinado por quem prescreve antes de ser entregue.
+    </div>
     <form id="frm" class="grid" novalidate>
       <!-- CARD 1: Paciente + Receitas -->
       <div class="card">
@@ -422,6 +432,7 @@
         <div class="sep"></div>
 
         <h3>Receitas</h3>
+        <div class="tiny aviso-linha">Confira no PDF a dose e a posologia de cada receita antes de assinar.</div>
         <div class="filters">
           <label class="pill">
             <input type="checkbox" id="onlyFav" /> Somente favoritos
@@ -558,6 +569,7 @@
       <h3 id="modalTitle">PDF gerado com sucesso</h3>
       <div class="muted">Seu documento está pronto. Abra para imprimir ou baixe o arquivo. Nada fica salvo na Sina.</div>
       <a id="modalLink" class="big-link" href="#" target="_blank" rel="noopener">Abrir arquivo</a>
+      <div class="aviso-resp aviso-modal" role="note"><strong>Antes de entregar:</strong> confira os dados do paciente, as doses e as posologias, e assine cada documento.</div>
       <div class="actions">
         <button class="btn-inline btn-primary" onclick="openModalLink()">Abrir para imprimir</button>
         <button class="btn-inline btn-ghost" onclick="copyModalLink()">Baixar PDF</button>

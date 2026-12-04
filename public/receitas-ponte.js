@@ -117,6 +117,8 @@
   #rx-login .rx-msg{margin-top:12px;font-size:.84rem;min-height:1.2em}
   #rx-login .rx-msg.erro{color:#D03B3B}
   #rx-login .rx-msg.ok{color:#0CA30C}
+  #rx-login .rx-aviso{margin:14px 0 0;padding-top:12px;border-top:1px solid #E4E6EF;font-size:.74rem;line-height:1.45;color:#858A9E}
+  :root[data-theme="dark"] #rx-login .rx-aviso{border-top-color:#262A36}
   `;
 
   function msg(texto, tipo) {
@@ -163,6 +165,7 @@
         <button class="rx-btn" type="submit">Entrar</button>
         <button class="rx-link" type="button" id="rx-esqueci">Esqueci minha senha</button>
         <div class="rx-msg" id="rx-msg"></div>
+        <p class="rx-aviso">Ferramenta de preenchimento de modelos. Não se responsabiliza por medicamentos, doses ou posologias. Todo documento deve ser conferido e assinado por quem prescreve.</p>
       </form>`;
     const form = box.querySelector('form');
     form.addEventListener('submit', async ev => {
