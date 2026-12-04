@@ -113,9 +113,10 @@ async function meusModelos(sb) {
 }
 
 async function meuCabecalho(sb) {
-  const { data, error } = await sb.from('receitas_cabecalho').select('logo1, logo2').maybeSingle();
+  // o rodapé fica na coluna antiga `linhas`
+  const { data, error } = await sb.from('receitas_cabecalho').select('logo1, logo2, linhas').maybeSingle();
   if (error) throw new Error(error.message);
-  return data || { logo1: null, logo2: null };
+  return data ? { logo1: data.logo1, logo2: data.logo2, rodape: data.linhas || '' } : { logo1: null, logo2: null, rodape: '' };
 }
 
 function normNome(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase(); }
@@ -167,7 +168,11 @@ function logoValida(url) {
 
 async function salvarCabecalho(sb, usuario, c) {
   c = c || {};
-  const linha = { user_id: usuario.id, logo1: logoValida(c.logo1), logo2: logoValida(c.logo2), atualizado_em: new Date().toISOString() };
+  const linha = {
+    user_id: usuario.id, logo1: logoValida(c.logo1), logo2: logoValida(c.logo2),
+    linhas: String(c.rodape || '').replace(/\r\n?/g, '\n').trim().slice(0, 1000),
+    atualizado_em: new Date().toISOString()
+  };
   // logo 1 = esquerda, logo 2 = direita (uma só pode ficar em qualquer lado)
   const { error } = await sb.from('receitas_cabecalho').upsert(linha, { onConflict: 'user_id' });
   if (error) throw new Error(error.message);

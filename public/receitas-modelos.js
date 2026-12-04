@@ -21,8 +21,8 @@
           <button type="button" class="btn-inline btn-primary" id="mmNovo">+ Novo modelo</button>
         </div>
         <div class="sep"></div>
-        <h3 style="font-size:15px">Logos do cabeçalho</h3>
-        <div class="muted">Até 2 imagens (PNG ou JPG), uma à esquerda e outra à direita. Os dados do paciente e a data ficam ao lado delas. Embaixo vai só a linha para carimbo e assinatura.</div>
+        <h3 style="font-size:15px">Cabeçalho e rodapé</h3>
+        <div class="muted">Até 2 imagens (PNG ou JPG), uma à esquerda e outra à direita. Os dados do paciente e a data ficam ao lado delas. No pé vão a linha para carimbo e assinatura e o rodapé abaixo.</div>
         <div class="mm-logos">
           <div class="mm-logo" data-slot="1">
             <div class="mm-logo-img" id="mmLogo1Img"><span>Esquerda</span></div>
@@ -35,7 +35,14 @@
             <button type="button" class="mm-tirar" data-tirar="2">Tirar</button>
           </div>
         </div>
-        <div class="tiny" id="mmLogoMsg"></div>
+        <div class="field">
+          <label for="mmRodape">Rodapé <span class="opt">(endereço, telefone e contato do hospital ou local)</span></label>
+          <textarea id="mmRodape" class="input" rows="3" maxlength="1000" placeholder="Ex.: Hospital Universitário Cajuru · Av. São José, 300 · Curitiba/PR&#10;(41) 0000-0000 · contato@hospital.org.br"></textarea>
+        </div>
+        <div class="actions" style="align-items:center">
+          <button type="button" class="btn-inline btn-ghost" id="mmRodapeSalvar">Salvar rodapé</button>
+          <span class="tiny" id="mmLogoMsg"></span>
+        </div>
       </div>
 
       <div id="mmEditor" style="display:none">
@@ -139,6 +146,7 @@
     $('mmPrevia').addEventListener('click', verPrevia);
     document.querySelectorAll('input[data-logo]').forEach(inp => inp.addEventListener('change', () => escolherLogo(inp)));
     document.querySelectorAll('[data-tirar]').forEach(b => b.addEventListener('click', () => { logos[b.getAttribute('data-tirar')] = null; salvarCabecalho(); }));
+    $('mmRodapeSalvar').addEventListener('click', salvarCabecalho);
     $('mmVias').addEventListener('change', atualizarVias);
     document.querySelectorAll('input[name="mmLayout"]').forEach(r => r.addEventListener('change', atualizarVias));
     ['mmNome', 'mmTexto'].forEach(id => $(id).addEventListener('input', () => { $('mmErro').textContent = ''; }));
@@ -169,6 +177,7 @@
       modelos = r.modelos || [];
       logos[1] = (r.cabecalho && r.cabecalho.logo1) || null;
       logos[2] = (r.cabecalho && r.cabecalho.logo2) || null;
+      $('mmRodape').value = (r.cabecalho && r.cabecalho.rodape) || '';
       desenharLogos();
       desenharLista();
     } catch (e) {
@@ -327,9 +336,9 @@
   async function salvarCabecalho() {
     $('mmLogoMsg').textContent = 'Salvando…';
     try {
-      await chamar('salvarCabecalho', { logo1: logos[1], logo2: logos[2] });
+      await chamar('salvarCabecalho', { logo1: logos[1], logo2: logos[2], rodape: $('mmRodape').value });
       desenharLogos();
-      $('mmLogoMsg').textContent = 'Logos salvas.';
+      $('mmLogoMsg').textContent = 'Salvo.';
     } catch (e) {
       $('mmLogoMsg').textContent = msgErro(e);
     }
