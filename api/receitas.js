@@ -265,7 +265,8 @@ async function executar(fn, args, c) {
   if (fn === 'acesso') return { ok: true };
   if (fn === 'buscarCEP') return buscarCEP(args[0]);
   if (fn === 'listarReceitas') {
-    const [planilha, meus] = await Promise.all([chamarAppsScript('listarReceitas', []), meusModelos(sb)]);
+    // se as tabelas de modelos ainda não existirem, a lista da planilha continua funcionando
+    const [planilha, meus] = await Promise.all([chamarAppsScript('listarReceitas', []), meusModelos(sb).catch(e => { console.error('receitas modelos', e.message); return []; })]);
     const nomes = new Set(meus.map(m => m.nome));
     return (planilha || []).filter(r => !nomes.has(r.nome))
       .concat(meus.map(m => ({ nome: m.nome, exigeCPF: m.exigeCPF, exigeEnd: m.exigeEnd, proprio: true })));

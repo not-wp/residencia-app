@@ -458,3 +458,6 @@ create policy receitas_cabecalho_dono on public.receitas_cabecalho for all to au
   using (user_id = auth.uid() and public.tem_acesso_receitas())
   with check (user_id = auth.uid() and public.tem_acesso_receitas());
 grant select, insert, update, delete on public.receitas_cabecalho to authenticated;
+
+-- avisa a API do Supabase que há tabelas novas
+notify pgrst, 'reload schema';
