@@ -221,6 +221,8 @@
     ['mmItens', 'mmDocs'].forEach(id => $(id).addEventListener('click', ev => {
       const mv = ev.target.closest('[data-mover]');
       if (mv) { moverTodas(mv.getAttribute('data-mover')); return; }
+      const ri = ev.target.closest('[data-reimportar]');
+      if (ri) { importarUm(ri.getAttribute('data-reimportar'), ri); return; }
       const ed = ev.target.closest('[data-editar]');
       const ap = ev.target.closest('[data-apagar]');
       const cr = ev.target.closest('[data-criar]');
@@ -278,6 +280,7 @@
     return `
         <div class="mm-item">
           <span class="mm-nome">${escapeHtml(m.nome)}${selos(m)}</span>
+          ${m.podeEditar ? `<button type="button" data-reimportar="${escapeHtml(m.chave || m.nome)}" title="Trazer de novo da planilha do Google">Importar</button>` : ''}
           <button type="button" data-editar="${escapeHtml(m.id)}">${m.podeEditar ? 'Editar' : 'Ver'}</button>
           ${m.podeEditar ? `<button type="button" class="mm-apagar" data-apagar="${escapeHtml(m.id)}">Apagar</button>` : ''}
         </div>`;
@@ -291,6 +294,7 @@
       if (!doMesmo.length) return `
         <div class="mm-item">
           <span class="mm-nome mm-falta">${escapeHtml(d.nome)} · ${pastas.length ? 'sem modelo' : 'da planilha'}</span>
+          <button type="button" data-reimportar="${escapeHtml(d.chave)}" title="Trazer da planilha do Google">Importar</button>
           <button type="button" data-criar="${escapeHtml(d.chave)}">Criar</button>
         </div>`;
       return doMesmo.map(m => linhaModelo(Object.assign({}, m, { nome: d.nome }))).join('');
@@ -300,7 +304,7 @@
     $('mmItens').innerHTML = grupos.map(g => `
       <div class="mm-grupo">
         <div class="mm-grupo-tit">${escapeHtml(g.titulo)} <span class="tiny">${escapeHtml(g.dica)}</span>
-          ${g.pasta && podeEditarPasta(g.pasta) && minhas.length ? `<button type="button" class="btn-inline btn-ghost btn-mini" data-mover="${escapeHtml(g.pasta.id)}">Mover as minhas para cá</button>` : ''}
+          ${g.pasta && podeEditarPasta(g.pasta) && modelos.some(m => !m.pastaId) ? `<button type="button" class="btn-inline btn-ghost btn-mini" data-mover="${escapeHtml(g.pasta.id)}">Mover as minhas para cá</button>` : ''}
         </div>
         <div class="mm-itens">${g.itens.length ? g.itens.map(linhaModelo).join('') : '<div class="list-empty">' + g.vazio + '</div>'}</div>
       </div>`).join('');
@@ -516,6 +520,33 @@
       $('mmImportMsg').textContent = 'Parou com erro depois de ' + feitos + ' modelos: ' + msgErro(e) + '. Pode tentar de novo.';
     } finally {
       btn.disabled = false;
+    }
+  }
+
+  // importa um só (documento pela chave, receita pelo nome); documentos vêm no 1º lote
+  async function importarUm(alvo, btn) {
+    const doc = documentos.find(d => d.chave === alvo);
+    const rotulo = doc ? doc.nome : alvo;
+    if (!window.confirm('Trazer "' + rotulo + '" da planilha do Google? Se já existir aqui, o texto e a imagem são substituídos.')) return;
+    btn.disabled = true; btn.textContent = 'Importando…';
+    $('mmAvisos').innerHTML = '';
+    try {
+      let inicio = 0, feito = false;
+      const avisos = [];
+      while (inicio !== null && !feito) {
+        const r = await chamar('importarLote', { inicio, somente: [alvo] });
+        feito = (r.feitos || []).length > 0;
+        avisos.push(...(r.avisos || []));
+        inicio = doc ? null : r.proximo;
+      }
+      toast(feito ? '"' + rotulo + '" importado' : 'Não achei "' + rotulo + '" na planilha');
+      $('mmAvisos').innerHTML = avisos.map(a => '<div><b>' + escapeHtml(a.nome) + ':</b> ' + escapeHtml(a.motivo) + '</div>').join('');
+      await carregar();
+      if (window.carregarReceitas) window.carregarReceitas();
+      if (window.carregarDocs) window.carregarDocs();
+    } catch (e) {
+      toast(msgErro(e));
+      btn.disabled = false; btn.textContent = 'Importar';
     }
   }
 

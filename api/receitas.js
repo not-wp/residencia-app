@@ -568,11 +568,17 @@ function detectarDuasVias(texto) {
 async function importarLote(sb, usuario, o) {
   const inicio = Math.max(0, parseInt((o && o.inicio) || 0, 10));
   const r = await chamarAppsScript('exportarModelos', [{ inicio, qtd: 6 }]);
-  const existentes = pessoais(await meusModelos(sb));
-  const porNome = new Map(soReceitas(existentes).map(m => [m.nome, m]));
+  // `somente`: chaves de documento ou nomes de receita; atualiza o modelo que já existe
+  // (seu ou de pasta em que você é editor). Sem `somente`, só mexe nos da sua conta.
+  const somente = Array.isArray(o && o.somente) ? new Set(o.somente.map(String)) : null;
+  const todos = await meusModelos(sb);
+  const existentes = somente ? todos.filter(m => m.podeEditar) : pessoais(todos);
+  const porNome = new Map();
+  soReceitas(existentes).forEach(m => { if (!porNome.has(m.nome)) porNome.set(m.nome, m); });
   const docs = docsProprios(existentes);
   const feitos = [], avisos = [];
   for (const it of r.itens || []) {
+    if (somente && !somente.has(it.chave || '') && !somente.has(it.nome)) continue;
     if (it.erro || !String(it.texto || '').trim()) { avisos.push({ nome: it.nome, motivo: it.erro ? 'não abriu: ' + it.erro : 'documento vazio' }); continue; }
     const doc = it.chave ? DOC_POR_CHAVE.get(it.chave) : null;
     // com várias folhas ([[nova página]]), a "2ª via" escrita é só de uma folha: fica como está
@@ -598,7 +604,7 @@ async function importarLote(sb, usuario, o) {
     };
     const atual = doc ? docs.get(doc.chave) : porNome.get(it.nome);
     const q = atual
-      ? sb.from('receitas_modelos').update(linha).eq('id', atual.id).eq('user_id', usuario.id)
+      ? sb.from('receitas_modelos').update(linha).eq('id', atual.id)
       : sb.from('receitas_modelos').insert(Object.assign({ user_id: usuario.id }, linha));
     const { error } = await q;
     if (error) { avisos.push({ nome: it.nome, motivo: error.message }); continue; }
