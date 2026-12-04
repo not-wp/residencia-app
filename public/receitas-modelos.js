@@ -17,11 +17,8 @@
         <h3 id="mmTitulo">Meus modelos</h3>
         <div class="muted">Os seus modelos (selo <span class="req-badge meu">MEU</span>, só você vê) e os das pastas de especialidade, compartilhados com todos da pasta (selo verde com o nome da pasta).</div>
         <div class="mm-import" id="mmImport">
-          <div><strong>Trazer da planilha do Google</strong><div class="tiny">Copia o texto de todas as receitas e documentos da planilha para cá. Depois disso tudo sai direto pela Sina, sem esperar o Google. Pode repetir: atualiza o que já existe.</div></div>
-          <button type="button" class="btn-inline btn-primary" id="mmImportar">Importar tudo</button>
-          <div class="tiny" id="mmImportMsg"></div>
           <div class="mm-avisos" id="mmAvisos"></div>
-          <label class="ni mm-so"><input type="checkbox" id="mmSoMeus"> Usar só os meus modelos (não consultar a planilha)</label>
+          <label class="ni mm-so"><input type="checkbox" id="mmSoMeus"> Usar só os meus modelos (não consultar a planilha do Google)</label>
         </div>
         <h3 style="font-size:15px;margin-top:14px">Receitas</h3>
         <div id="mmItens"><div class="list-empty">Carregando…</div></div>
@@ -221,8 +218,6 @@
     ['mmItens', 'mmDocs'].forEach(id => $(id).addEventListener('click', ev => {
       const mv = ev.target.closest('[data-mover]');
       if (mv) { moverTodas(mv.getAttribute('data-mover')); return; }
-      const ri = ev.target.closest('[data-reimportar]');
-      if (ri) { importarUm(ri.getAttribute('data-reimportar'), ri); return; }
       const ed = ev.target.closest('[data-editar]');
       const ap = ev.target.closest('[data-apagar]');
       const cr = ev.target.closest('[data-criar]');
@@ -230,7 +225,6 @@
       if (ap) apagar(ap.getAttribute('data-apagar'));
       if (cr) editar(null, cr.getAttribute('data-criar'));
     }));
-    $('mmImportar').addEventListener('click', importar);
     $('mmSoMeus').addEventListener('change', async () => {
       try {
         await chamar('salvarSoMeus', $('mmSoMeus').checked);
@@ -280,7 +274,6 @@
     return `
         <div class="mm-item">
           <span class="mm-nome">${escapeHtml(m.nome)}${selos(m)}</span>
-          ${m.podeEditar ? `<button type="button" data-reimportar="${escapeHtml(m.chave || m.nome)}" title="Trazer de novo da planilha do Google">Importar</button>` : ''}
           <button type="button" data-editar="${escapeHtml(m.id)}">${m.podeEditar ? 'Editar' : 'Ver'}</button>
           ${m.podeEditar ? `<button type="button" class="mm-apagar" data-apagar="${escapeHtml(m.id)}">Apagar</button>` : ''}
         </div>`;
@@ -294,7 +287,6 @@
       if (!doMesmo.length) return `
         <div class="mm-item">
           <span class="mm-nome mm-falta">${escapeHtml(d.nome)} · ${pastas.length ? 'sem modelo' : 'da planilha'}</span>
-          <button type="button" data-reimportar="${escapeHtml(d.chave)}" title="Trazer da planilha do Google">Importar</button>
           <button type="button" data-criar="${escapeHtml(d.chave)}">Criar</button>
         </div>`;
       return doMesmo.map(m => linhaModelo(Object.assign({}, m, { nome: d.nome }))).join('');
@@ -492,62 +484,6 @@
         $('mmErro').textContent = msgErro(e);
       }
     });
-  }
-
-  async function importar() {
-    if (!window.confirm('Importar todas as receitas e documentos da planilha? Os que já existirem aqui com o mesmo nome serão atualizados.')) return;
-    const btn = $('mmImportar');
-    btn.disabled = true;
-    $('mmAvisos').innerHTML = '';
-    let inicio = 0, feitos = 0;
-    const avisos = [];
-    try {
-      while (inicio !== null) {
-        $('mmImportMsg').textContent = 'Importando… ' + feitos + (inicio ? ' até agora' : '');
-        const r = await chamar('importarLote', { inicio });
-        feitos += (r.feitos || []).length;
-        avisos.push(...(r.avisos || []));
-        $('mmImportMsg').textContent = 'Importando… ' + feitos + ' de ' + r.total;
-        inicio = r.proximo;
-      }
-      await chamar('salvarSoMeus', true);
-      $('mmImportMsg').textContent = feitos + ' modelos importados. A lista agora usa só os seus modelos.' + (avisos.length ? ' Confira os avisos abaixo.' : '');
-      $('mmAvisos').innerHTML = avisos.map(a => '<div><b>' + escapeHtml(a.nome) + ':</b> ' + escapeHtml(a.motivo) + '</div>').join('');
-      await carregar();
-      if (window.carregarReceitas) window.carregarReceitas();
-      if (window.carregarDocs) window.carregarDocs();
-    } catch (e) {
-      $('mmImportMsg').textContent = 'Parou com erro depois de ' + feitos + ' modelos: ' + msgErro(e) + '. Pode tentar de novo.';
-    } finally {
-      btn.disabled = false;
-    }
-  }
-
-  // importa um só (documento pela chave, receita pelo nome); documentos vêm no 1º lote
-  async function importarUm(alvo, btn) {
-    const doc = documentos.find(d => d.chave === alvo);
-    const rotulo = doc ? doc.nome : alvo;
-    if (!window.confirm('Trazer "' + rotulo + '" da planilha do Google? Se já existir aqui, o texto e a imagem são substituídos.')) return;
-    btn.disabled = true; btn.textContent = 'Importando…';
-    $('mmAvisos').innerHTML = '';
-    try {
-      let inicio = 0, feito = false;
-      const avisos = [];
-      while (inicio !== null && !feito) {
-        const r = await chamar('importarLote', { inicio, somente: [alvo] });
-        feito = (r.feitos || []).length > 0;
-        avisos.push(...(r.avisos || []));
-        inicio = doc ? null : r.proximo;
-      }
-      toast(feito ? '"' + rotulo + '" importado' : 'Não achei "' + rotulo + '" na planilha');
-      $('mmAvisos').innerHTML = avisos.map(a => '<div><b>' + escapeHtml(a.nome) + ':</b> ' + escapeHtml(a.motivo) + '</div>').join('');
-      await carregar();
-      if (window.carregarReceitas) window.carregarReceitas();
-      if (window.carregarDocs) window.carregarDocs();
-    } catch (e) {
-      toast(msgErro(e));
-      btn.disabled = false; btn.textContent = 'Importar';
-    }
   }
 
   async function apagar(id) {

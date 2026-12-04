@@ -526,126 +526,6 @@ function contextoUBSDoTexto(texto) {
   return { ok: true, antes: antes.replace(/<<\s*DATA\s*>>/g, hoje), depois: depois.replace(/<<\s*DATA\s*>>/g, hoje) };
 }
 
-// ---------------------------------------------------------------------------
-// Importar da planilha: o Apps Script devolve o texto de cada Doc, em lotes
-// ---------------------------------------------------------------------------
-const CAMPO_PACIENTE = /<<\s*(NOME|DATA|CPF|END|SEXO)\s*>>/i;
-
-// Tira do texto de uma receita o que a Sina já põe sozinha (paciente, data,
-// assinatura). Devolve { texto, tiradas }.
-function limparTextoImportado(texto, ehDocumento, manterVias) {
-  const tiradas = [];
-  let rotuloVia = false;
-  let linhas = String(texto || '').replace(/\r\n?/g, '\n').split('\n');
-  linhas = linhas.filter(l => {
-    const s = l.replace(/\*\*/g, '').trim();
-    if (!s) return true;
-    const assinatura = /^[_.\-–—\s]{5,}$/.test(s) || /^(assinatura|carimbo)(\s+(e|do|da)\s+(carimbo|assinatura|m[eé]dic[oa]|prescritor|profissional))*\s*:?[\s_.]*$/i.test(s);
-    const resto = s.replace(/<<[^>]*>>/g, '').replace(/\b(paciente|nome|data|cpf|endere[çc]o|sexo)\b/gi, '').replace(/[\s:,.\-–_()|/]/g, '');
-    // em documento, só tira a linha de rótulo ("Paciente: <<NOME>>"), não frases com o nome
-    const soPaciente = CAMPO_PACIENTE.test(s) && resto.length < 15 && (!ehDocumento || /^(paciente|nome|data|cpf|endere[çc]o)\s*:/i.test(s));
-    const via = !manterVias && /^\d\s*[ªa°º.]?\s*via\b/i.test(s) && s.length < 40;
-    if (via) rotuloVia = true;
-    if (assinatura || soPaciente || via) { tiradas.push(s); return false; }
-    return true;
-  });
-  const out = [];
-  linhas.forEach(l => { if (l.trim() || (out.length && out[out.length - 1].trim())) out.push(l); });
-  while (out.length && !out[out.length - 1].trim()) out.pop();
-  return { texto: out.join('\n'), tiradas, rotuloVia };
-}
-
-// Doc deitado com o mesmo texto duas vezes = receita de duas vias lado a lado.
-function detectarDuasVias(texto) {
-  const l = texto.split('\n');
-  for (const meio of [Math.floor(l.length / 2), Math.ceil(l.length / 2)]) {
-    const a = l.slice(0, meio).join('\n').trim(), b = l.slice(meio).join('\n').trim();
-    if (a && a === b) return a;
-  }
-  return null;
-}
-
-// Monta o texto do modelo a partir do Docs. Com várias folhas, cada folha ganha o
-// seu layout: [[duas vias]] (mesmo texto duas vezes na A4 deitada) ou
-// [[folha deitada]] (imagem à esquerda, texto à direita).
-const RE_QUEBRA = /^[ \t]*\[\[\s*nova\s+p[aá]gina\s*\]\][ \t]*$/gim;
-const RE_DUAS = /^[ \t]*\[\[\s*duas\s+vias\s*\]\][ \t]*\n?/gim;
-const RE_IMG = /^[ \t]*\[\[\s*imagem\s*\]\][ \t]*$/im;
-function montarFolhas(it, ehDocumento) {
-  const bruto = String(it.texto || '').replace(/\r\n?/g, '\n');
-  const partes = bruto.split(RE_QUEBRA).filter(t => t.trim());
-  const tiradas = [], avisos = [];
-  const marcouDuas = t => { RE_DUAS.lastIndex = 0; const r = RE_DUAS.test(t); RE_DUAS.lastIndex = 0; return r; };
-  if (partes.length <= 1) {
-    let { texto, tiradas: tr, rotuloVia } = limparTextoImportado(bruto.replace(RE_DUAS, ''), ehDocumento, false);
-    tiradas.push(...tr);
-    let vias = 1, layout = 'lado';
-    if (marcouDuas(bruto) || it.duasVias) vias = 2;
-    else if (it.deitado && RE_IMG.test(texto)) texto = '[[folha deitada]]\n' + texto;
-    else if (it.deitado) {
-      const unica = detectarDuasVias(texto);
-      if (unica) { texto = unica; vias = 2; } else avisos.push('era uma folha deitada: confira o texto');
-    }
-    if (vias === 1 && rotuloVia && !/\[\[\s*folha/i.test(texto)) { vias = 2; layout = it.deitado ? 'lado' : 'separadas'; }
-    return { texto, vias, layout, tiradas, avisos };
-  }
-  const folhas = partes.map((parte, i) => {
-    const duas = marcouDuas(parte);
-    const limpo = limparTextoImportado(parte.replace(RE_DUAS, ''), ehDocumento, false);
-    tiradas.push(...limpo.tiradas);
-    let t = limpo.texto;
-    if (duas) return '[[duas vias]]\n' + t;
-    const unica = detectarDuasVias(t);
-    if (unica) return '[[duas vias]]\n' + unica;
-    if (it.deitado && RE_IMG.test(t)) return '[[folha deitada]]\n' + t;
-    if (it.deitado) avisos.push('folha ' + (i + 1) + ' era deitada: confira o layout');
-    return t;
-  });
-  return { texto: folhas.join('\n[[nova página]]\n'), vias: 1, layout: 'lado', tiradas, avisos };
-}
-
-async function importarLote(sb, usuario, o) {
-  const inicio = Math.max(0, parseInt((o && o.inicio) || 0, 10));
-  const r = await chamarAppsScript('exportarModelos', [{ inicio, qtd: 6 }]);
-  // `somente`: chaves de documento ou nomes de receita; atualiza o modelo que já existe
-  // (seu ou de pasta em que você é editor). Sem `somente`, só mexe nos da sua conta.
-  const somente = Array.isArray(o && o.somente) ? new Set(o.somente.map(String)) : null;
-  const todos = await meusModelos(sb);
-  const existentes = somente ? todos.filter(m => m.podeEditar) : pessoais(todos);
-  const porNome = new Map();
-  soReceitas(existentes).forEach(m => { if (!porNome.has(m.nome)) porNome.set(m.nome, m); });
-  const docs = docsProprios(existentes);
-  const feitos = [], avisos = [];
-  for (const it of r.itens || []) {
-    if (somente && !somente.has(it.chave || '') && !somente.has(it.nome)) continue;
-    if (it.erro || !String(it.texto || '').trim()) { avisos.push({ nome: it.nome, motivo: it.erro ? 'não abriu: ' + it.erro : 'documento vazio' }); continue; }
-    const doc = it.chave ? DOC_POR_CHAVE.get(it.chave) : null;
-    const f = montarFolhas(it, !!doc);
-    let texto = f.texto;
-    const vias = f.vias, layout = f.layout;
-    const limpo = { tiradas: f.tiradas };
-    f.avisos.forEach(m => avisos.push({ nome: it.nome, motivo: m }));
-    if (!texto.trim()) { avisos.push({ nome: it.nome, motivo: 'sobrou só cabeçalho: escreva a medicação' }); texto = '(escreva aqui)'; }
-    const conhecidos = new Set(['NOME', 'DATA', 'CPF', 'END', 'SEXO'].concat(doc ? doc.campos : []));
-    const estranhos = [...new Set((texto.match(/<<\s*([A-Z_]+)\s*>>/g) || []).map(x => x.replace(/[<>\s]/g, '')))].filter(k => !conhecidos.has(k));
-    if (estranhos.length) avisos.push({ nome: it.nome, motivo: 'campo que a Sina não preenche: ' + estranhos.map(k => '<<' + k + '>>').join(', ') });
-    if (TEM_IMAGEM.test(texto) && !(it.imagem && IMAGEM_OK.test(it.imagem) && it.imagem.length <= 2000000)) avisos.push({ nome: it.nome, motivo: 'a imagem não veio (formato ou tamanho): envie de novo no editor' });
-    if (limpo.tiradas.length) avisos.push({ nome: it.nome, motivo: 'tirei linhas que a Sina já põe: ' + limpo.tiradas.slice(0, 3).join(' | ') });
-    const linha = {
-      nome: doc ? doc.nome : it.nome, texto: texto.slice(0, 20000), exige_cpf: !!it.exigeCPF, exige_end: !!it.exigeEnd,
-      tamanho: it.a5 ? 'A5' : 'A4', vias, vias_layout: layout, imagem: it.imagem && IMAGEM_OK.test(it.imagem) && it.imagem.length <= 2000000 ? it.imagem : null, chave: doc ? doc.chave : null, atualizado_em: new Date().toISOString()
-    };
-    const atual = doc ? docs.get(doc.chave) : porNome.get(it.nome);
-    const q = atual
-      ? sb.from('receitas_modelos').update(linha).eq('id', atual.id)
-      : sb.from('receitas_modelos').insert(Object.assign({ user_id: usuario.id }, linha));
-    const { error } = await q;
-    if (error) { avisos.push({ nome: it.nome, motivo: error.message }); continue; }
-    feitos.push(linha.nome);
-  }
-  return { total: r.total, proximo: r.proximo, feitos, avisos };
-}
-
 async function executar(fn, args, c) {
   const sb = c && c.sb, usuario = c && c.usuario;
   if (fn === 'acesso') return { ok: true };
@@ -691,7 +571,6 @@ async function executar(fn, args, c) {
   if (fn === 'criarPasta') return criarPasta(sb, usuario, args[0]);
   if (fn === 'salvarCabecalho') return salvarCabecalho(sb, usuario, args[0]);
   if (fn === 'salvarSoMeus') return salvarSoMeus(sb, usuario, args[0]);
-  if (fn === 'importarLote') return importarLote(sb, usuario, args[0]);
   if (fn === 'previaModelo') return previa(sb, args[0]);
   const e = new Error('Função desconhecida.'); e.status = 400; throw e;
 }
