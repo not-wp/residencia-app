@@ -392,6 +392,9 @@
     .req-badge.meu{background:var(--grad); border-color:transparent; color:#fff}
     .titulo-receitas{justify-content:space-between}
     .btn-mini{padding:6px 12px; font-size:13px; border-radius:999px; font-weight:700}
+    .req-badge.pasta{background:rgba(16,185,129,.12); border-color:rgba(16,185,129,.45); color:#047857}
+    body.dark .req-badge.pasta{color:#34D399}
+    .list-grupo{padding:9px 14px 7px; font-size:12px; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:var(--muted, #6b7280); background:rgba(79,70,229,.05); border-bottom:1px solid var(--stroke)}
 
   </style>
 </head>
@@ -763,6 +766,9 @@
     const onlyFav = document.getElementById('onlyFav');
 
     const PROPRIOS = new Set();       // modelos criados pelo próprio usuário (Meus modelos)
+    const GRUPO = new Map();          // nome -> pasta da especialidade (ex.: "Cirurgia Geral")
+    function rotuloGrupo(n){ return GRUPO.get(n) || (PROPRIOS.has(n) ? 'Minhas receitas' : 'Planilha do Google'); }
+    function ordemGrupo(n){ return GRUPO.has(n) ? 1 : (PROPRIOS.has(n) ? 0 : 2); }
     function carregarListaReceitas(){
     google.script.run
       .withSuccessHandler(function(opts){
@@ -772,12 +778,14 @@
         ALL_OPTS.forEach(n => { REQ_CPF.delete(n); REQ_END.delete(n); });
         ALL_OPTS = [];
         PROPRIOS.clear();
+        GRUPO.clear();
         (Array.isArray(opts) ? opts : []).forEach(o => {
           // Formato {nome, exigeCPF, exigeEnd}; aceita string simples por segurança
           const nome = (o && typeof o === 'object') ? o.nome : o;
           if (!nome) return;
           ALL_OPTS.push(nome);
           if (o && o.proprio) PROPRIOS.add(nome);
+          if (o && o.grupo) GRUPO.set(nome, o.grupo);
           if (o && o.exigeCPF) REQ_CPF.add(nome);
           if (o && o.exigeEnd) REQ_END.add(nome);
         });
@@ -817,7 +825,7 @@
       const q = norm(searchInp.value);
       let data = !q ? ALL_OPTS : ALL_OPTS.filter(o => norm(o).includes(q));
       if (onlyFav.checked) data = data.filter(o => favs.has(o));
-      return data.slice().sort((a,b)=> (favs.has(b) - favs.has(a)) || a.localeCompare(b, 'pt-BR'));
+      return data.slice().sort((a,b)=> (ordemGrupo(a) - ordemGrupo(b)) || rotuloGrupo(a).localeCompare(rotuloGrupo(b), 'pt-BR') || (favs.has(b) - favs.has(a)) || a.localeCompare(b, 'pt-BR'));
     }
 
     function renderList(){
@@ -826,11 +834,16 @@
         listWrap.innerHTML = '<div class="list-empty">Nenhuma opção encontrada.</div>';
         return;
       }
+      const variosGrupos = new Set(data.map(rotuloGrupo)).size > 1 || data.some(o => GRUPO.has(o));
+      let grupoAnt = null;
       listWrap.innerHTML = data.map(opt => {
+        const g = rotuloGrupo(opt);
+        const cabGrupo = (variosGrupos && g !== grupoAnt) ? '<div class="list-grupo">' + escapeHtml(g) + '</div>' : '';
+        grupoAnt = g;
         const checked = SELECTED.has(opt) ? 'checked' : '';
         const fav = favs.has(opt) ? 'active' : '';
         const badge = seloReq(opt);
-        return `
+        return cabGrupo + `
           <label class="list-item">
             <input type="checkbox" value="${escapeHtml(opt)}" ${checked} />
             <span>${escapeHtml(opt)}${badge}</span>
@@ -936,7 +949,8 @@
       let s = '';
       if (REQ_CPF.has(nome)) s += '<span class="req-badge" title="Exige CPF">CPF</span>';
       if (REQ_END.has(nome)) s += '<span class="req-badge end" title="Exige endereço">END</span>';
-      if (PROPRIOS.has(nome)) s += '<span class="req-badge meu" title="Modelo criado por você">MEU</span>';
+      if (GRUPO.has(nome)) s += '<span class="req-badge pasta" title="Modelo compartilhado da pasta">' + escapeHtml(GRUPO.get(nome)) + '</span>';
+      else if (PROPRIOS.has(nome)) s += '<span class="req-badge meu" title="Modelo criado por você">MEU</span>';
       return s;
     }
     function exigenciasDe(lista){

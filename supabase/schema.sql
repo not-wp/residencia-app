@@ -487,5 +487,138 @@ create policy receitas_cabecalho_dono on public.receitas_cabecalho for all to au
   with check (user_id = auth.uid() and public.tem_acesso_receitas());
 grant select, insert, update, delete on public.receitas_cabecalho to authenticated;
 
+-- Pastas de especialidade (ex.: "Cirurgia Geral"): modelos compartilhados com
+-- todos os membros. Papéis: membro (usa), editor (cria/edita na pasta),
+-- admin (também libera e tira pessoas). Quem administra a Sina cria as pastas.
+-- Estar numa pasta já libera o acesso às receitas.
+create table if not exists public.receitas_pastas (
+  id         uuid primary key default gen_random_uuid(),
+  nome       text not null unique check (length(trim(nome)) between 1 and 60),
+  criado_em  timestamptz not null default now()
+);
+create table if not exists public.receitas_membros (
+  pasta_id   uuid not null references public.receitas_pastas(id) on delete cascade,
+  email      text not null check (email = lower(email)),
+  papel      text not null default 'membro' check (papel in ('membro', 'editor', 'admin')),
+  criado_em  timestamptz not null default now(),
+  primary key (pasta_id, email)
+);
+
+-- papel do usuário logado na pasta (quem administra a Sina conta como admin)
+create or replace function public.receitas_papel(p_pasta uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case
+    when p_pasta is null then null
+    when public.eh_admin() then 'admin'
+    else (select m.papel from public.receitas_membros m
+            join auth.users u on lower(u.email) = m.email
+           where u.id = auth.uid() and m.pasta_id = p_pasta)
+  end;
+$$;
+revoke execute on function public.receitas_papel(uuid) from public, anon;
+grant execute on function public.receitas_papel(uuid) to authenticated;
+
+-- e-mail da conta logada (auth.users não é legível direto pelo usuário)
+create or replace function public.receitas_meu_email()
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$ select lower(email) from auth.users where id = auth.uid(); $$;
+revoke execute on function public.receitas_meu_email() from public, anon;
+grant execute on function public.receitas_meu_email() to authenticated;
+
+-- pastas que o usuário logado enxerga, com o papel dele em cada uma
+create or replace function public.receitas_minhas_pastas()
+returns table (id uuid, nome text, papel text)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select p.id, p.nome, public.receitas_papel(p.id)
+    from public.receitas_pastas p
+   where public.receitas_papel(p.id) is not null
+   order by p.nome;
+$$;
+revoke execute on function public.receitas_minhas_pastas() from public, anon;
+grant execute on function public.receitas_minhas_pastas() to authenticated;
+
+-- membro de alguma pasta também entra nas receitas
+create or replace function public.tem_acesso_receitas()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from auth.users u
+     where u.id = auth.uid()
+       and (exists (select 1 from public.receitas_acesso r where r.email = lower(u.email))
+         or exists (select 1 from public.receitas_membros m where m.email = lower(u.email)))
+  );
+$$;
+
+alter table public.receitas_pastas enable row level security;
+drop policy if exists receitas_pastas_ver on public.receitas_pastas;
+create policy receitas_pastas_ver on public.receitas_pastas for select to authenticated
+  using (public.receitas_papel(id) is not null);
+drop policy if exists receitas_pastas_admin on public.receitas_pastas;
+create policy receitas_pastas_admin on public.receitas_pastas for all to authenticated
+  using (public.eh_admin()) with check (public.eh_admin());
+grant select, insert, update, delete on public.receitas_pastas to authenticated;
+
+alter table public.receitas_membros enable row level security;
+drop policy if exists receitas_membros_ver on public.receitas_membros;
+create policy receitas_membros_ver on public.receitas_membros for select to authenticated
+  using (public.receitas_papel(pasta_id) = 'admin'
+      or email = public.receitas_meu_email());
+drop policy if exists receitas_membros_admin on public.receitas_membros;
+create policy receitas_membros_admin on public.receitas_membros for all to authenticated
+  using (public.receitas_papel(pasta_id) = 'admin') with check (public.receitas_papel(pasta_id) = 'admin');
+grant select, insert, update, delete on public.receitas_membros to authenticated;
+
+-- modelo com pasta_id = compartilhado na pasta; sem pasta = só do dono
+alter table public.receitas_modelos add column if not exists pasta_id uuid references public.receitas_pastas(id) on delete cascade;
+alter table public.receitas_modelos drop constraint if exists receitas_modelos_user_id_nome_key;
+drop index if exists public.receitas_modelos_user_chave;
+create unique index if not exists receitas_modelos_nome_pessoal on public.receitas_modelos (user_id, nome) where pasta_id is null;
+create unique index if not exists receitas_modelos_nome_pasta on public.receitas_modelos (pasta_id, nome) where pasta_id is not null;
+create unique index if not exists receitas_modelos_chave_pessoal on public.receitas_modelos (user_id, chave) where chave is not null and pasta_id is null;
+create unique index if not exists receitas_modelos_chave_pasta on public.receitas_modelos (pasta_id, chave) where chave is not null and pasta_id is not null;
+drop policy if exists receitas_modelos_dono on public.receitas_modelos;
+drop policy if exists receitas_modelos_ver on public.receitas_modelos;
+create policy receitas_modelos_ver on public.receitas_modelos for select to authenticated
+  using (public.tem_acesso_receitas() and (
+    (pasta_id is null and user_id = auth.uid()) or public.receitas_papel(pasta_id) is not null));
+drop policy if exists receitas_modelos_criar on public.receitas_modelos;
+create policy receitas_modelos_criar on public.receitas_modelos for insert to authenticated
+  with check (public.tem_acesso_receitas() and user_id = auth.uid() and (
+    pasta_id is null or public.receitas_papel(pasta_id) in ('editor', 'admin')));
+drop policy if exists receitas_modelos_mudar on public.receitas_modelos;
+create policy receitas_modelos_mudar on public.receitas_modelos for update to authenticated
+  using (public.tem_acesso_receitas() and (
+    (pasta_id is null and user_id = auth.uid()) or public.receitas_papel(pasta_id) in ('editor', 'admin')))
+  with check (public.tem_acesso_receitas() and (
+    (pasta_id is null and user_id = auth.uid()) or public.receitas_papel(pasta_id) in ('editor', 'admin')));
+drop policy if exists receitas_modelos_apagar on public.receitas_modelos;
+create policy receitas_modelos_apagar on public.receitas_modelos for delete to authenticated
+  using (public.tem_acesso_receitas() and (
+    (pasta_id is null and user_id = auth.uid()) or public.receitas_papel(pasta_id) in ('editor', 'admin')));
+
+-- primeira pasta: Cirurgia Geral, com quem administra a Sina como admin
+insert into public.receitas_pastas (nome) values ('Cirurgia Geral') on conflict (nome) do nothing;
+insert into public.receitas_membros (pasta_id, email, papel)
+  select p.id, lower(pf.email), 'admin' from public.receitas_pastas p, public.perfis pf
+   where p.nome = 'Cirurgia Geral' and pf.is_admin and pf.email is not null
+  on conflict (pasta_id, email) do nothing;
+
 -- avisa a API do Supabase que há tabelas novas
 notify pgrst, 'reload schema';

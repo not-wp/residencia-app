@@ -106,14 +106,48 @@ const DOC_POR_CHAVE = new Map(DOCS.map(d => [d.chave, d]));
 
 function erroDeValidacao(msg) { return new ErroDoApp(msg); }
 
-async function meusModelos(sb) {
-  const { data, error } = await sb.from('receitas_modelos')
-    .select('id, nome, texto, exige_cpf, exige_end, tamanho, vias, vias_layout, chave').order('nome');
+// Pastas de especialidade que a pessoa enxerga, com o papel dela (membro, editor, admin).
+// Sem a função no banco (SQL ainda não rodado), segue sem pastas.
+async function minhasPastas(sb) {
+  const { data, error } = await sb.rpc('receitas_minhas_pastas');
+  if (error) { if (!/receitas_minhas_pastas/.test(error.message)) console.error('receitas pastas', error.message); return []; }
+  return (data || []).map(p => ({ id: p.id, nome: p.nome, papel: p.papel }));
+}
+const podeEditarPasta = p => !!p && (p.papel === 'editor' || p.papel === 'admin');
+
+// Todos os modelos visíveis (os seus e os das pastas). `rotulo` é o nome na lista:
+// os seus primeiro; um da pasta com nome repetido ganha " · Pasta" no fim.
+async function meusModelos(sb, pastasJa) {
+  const [res, pastas] = await Promise.all([
+    sb.from('receitas_modelos').select('id, nome, texto, exige_cpf, exige_end, tamanho, vias, vias_layout, chave, pasta_id').order('nome'),
+    pastasJa ? Promise.resolve(pastasJa) : minhasPastas(sb)
+  ]);
+  let { data, error } = res;
+  if (error && /pasta_id/.test(error.message)) {
+    // banco ainda sem a coluna das pastas
+    ({ data, error } = await sb.from('receitas_modelos').select('id, nome, texto, exige_cpf, exige_end, tamanho, vias, vias_layout, chave').order('nome'));
+  }
   if (error) throw new Error(error.message);
-  return (data || []).map(m => ({
-    id: m.id, nome: m.nome, texto: m.texto, exigeCPF: m.exige_cpf, exigeEnd: m.exige_end,
-    tamanho: m.tamanho, vias: m.vias || 1, viasLayout: m.vias_layout || 'lado', chave: m.chave || null
-  }));
+  const porId = new Map(pastas.map(p => [p.id, p]));
+  const ms = (data || []).map(m => {
+    const pasta = m.pasta_id ? porId.get(m.pasta_id) : null;
+    return {
+      id: m.id, nome: m.nome, texto: m.texto, exigeCPF: m.exige_cpf, exigeEnd: m.exige_end,
+      tamanho: m.tamanho, vias: m.vias || 1, viasLayout: m.vias_layout || 'lado', chave: m.chave || null,
+      pastaId: m.pasta_id || null, pasta: pasta ? pasta.nome : null, podeEditar: m.pasta_id ? podeEditarPasta(pasta) : true
+    };
+  }).filter(m => !m.pastaId || m.pasta); // pasta que não enxergo mais: fora
+  ms.sort((a, b) => (!!a.pastaId - !!b.pastaId) || String(a.pasta || '').localeCompare(String(b.pasta || ''), 'pt-BR') || a.nome.localeCompare(b.nome, 'pt-BR'));
+  const usados = new Set();
+  ms.forEach(m => {
+    if (m.chave) return;
+    let rot = m.nome;
+    if (usados.has(rot) && m.pasta) rot = m.nome + ' · ' + m.pasta;
+    m.rotulo = rot;
+    usados.add(rot);
+  });
+  ms.pastas = pastas;
+  return ms;
 }
 const soReceitas = ms => ms.filter(m => !m.chave);
 
@@ -136,7 +170,15 @@ function imagemValida(v) {
   if (t.length > 2000000) throw erroDeValidacao('Imagem grande demais (máximo ~1,5 MB).');
   return t;
 }
-const docsProprios = ms => new Map(ms.filter(m => m.chave).map(m => [m.chave, m]));
+// documento de cada chave: o seu vale mais que o da pasta (a lista já vem com os seus primeiro)
+const docsProprios = ms => {
+  const mapa = new Map();
+  ms.forEach(m => { if (m.chave && !mapa.has(m.chave)) mapa.set(m.chave, m); });
+  return mapa;
+};
+const pessoais = ms => ms.filter(m => !m.pastaId);
+// quem marcou "só os meus" ou está numa pasta de especialidade não consulta a planilha do Google
+const semPlanilha = (cab, todos) => !!(cab.soMeus || (todos && todos.pastas && todos.pastas.length));
 
 async function meuCabecalho(sb) {
   // o rodapé fica na coluna antiga `linhas`
@@ -161,7 +203,14 @@ async function salvarModelo(sb, usuario, m) {
   if (nome.length > 120) throw erroDeValidacao('Nome longo demais (máximo 120 caracteres).');
   if (!texto) throw erroDeValidacao('Escreva o texto do modelo.');
   if (texto.length > 20000) throw erroDeValidacao('Texto longo demais.');
-  if (!m.id && !doc) {
+  // onde salvar: na conta (null) ou numa pasta em que a pessoa é editora
+  const pastaId = m.pastaId ? String(m.pastaId) : null;
+  let pasta = null;
+  if (pastaId) {
+    pasta = (await minhasPastas(sb)).find(p => p.id === pastaId);
+    if (!podeEditarPasta(pasta)) throw erroDeValidacao('Você não tem permissão para salvar nessa pasta.');
+  }
+  if (!m.id && !doc && !pastaId) {
     // modelo novo: o nome não pode repetir o de uma receita da planilha (a lista é uma só)
     const cab = await cabecalhoOuPadrao(sb);
     if (!cab.soMeus) {
@@ -179,22 +228,98 @@ async function salvarModelo(sb, usuario, m) {
   };
   if (doc) linha.chave = doc.chave;
   if (Object.prototype.hasOwnProperty.call(m, 'imagem')) linha.imagem = imagemValida(m.imagem);
+  // mexer em modelo de pasta só quem é editor (o banco também confere)
+  linha.pasta_id = pastaId;
+  if (!pastaId) linha.user_id = usuario.id; // voltando para a conta: fica de quem moveu
   const q = m.id
-    ? sb.from('receitas_modelos').update(linha).eq('id', m.id).eq('user_id', usuario.id)
+    ? sb.from('receitas_modelos').update(linha).eq('id', m.id)
     : sb.from('receitas_modelos').insert(Object.assign({ user_id: usuario.id }, linha));
   const { data, error } = await q.select('id').maybeSingle();
   if (error) {
-    if (/duplicate|unique/i.test(error.message)) throw erroDeValidacao(doc ? 'Você já tem esse documento.' : 'Você já tem um modelo com esse nome.');
+    if (/duplicate|unique/i.test(error.message)) {
+      if (pasta) throw erroDeValidacao(doc ? 'A pasta ' + pasta.nome + ' já tem esse documento.' : 'A pasta ' + pasta.nome + ' já tem um modelo com esse nome.');
+      throw erroDeValidacao(doc ? 'Você já tem esse documento.' : 'Você já tem um modelo com esse nome.');
+    }
+    if (/row-level security/i.test(error.message)) throw erroDeValidacao('Você não tem permissão para mudar esse modelo.');
     throw new Error(error.message);
   }
-  if (!data) throw erroDeValidacao('Modelo não encontrado.');
+  if (!data) throw erroDeValidacao('Modelo não encontrado ou sem permissão para mudar.');
   return { id: data.id };
 }
 
 async function apagarModelo(sb, usuario, id) {
-  const { error } = await sb.from('receitas_modelos').delete().eq('id', String(id || '')).eq('user_id', usuario.id);
+  // o banco só deixa apagar o que é seu ou de pasta em que você é editor
+  const { data, error } = await sb.from('receitas_modelos').delete().eq('id', String(id || '')).select('id');
+  if (error) throw new Error(error.message);
+  if (!data || !data.length) throw erroDeValidacao('Você não tem permissão para apagar esse modelo.');
+  return { ok: true };
+}
+
+// Passa todos os modelos da conta para a pasta (os de nome repetido ficam e são avisados).
+async function moverParaPasta(sb, usuario, pastaId) {
+  const pasta = (await minhasPastas(sb)).find(p => p.id === String(pastaId || ''));
+  if (!podeEditarPasta(pasta)) throw erroDeValidacao('Você não tem permissão para salvar nessa pasta.');
+  const meus = pessoais(await meusModelos(sb, [pasta]));
+  const movidos = [], ficaram = [];
+  for (let i = 0; i < meus.length; i += 8) {
+    await Promise.all(meus.slice(i, i + 8).map(async m => {
+      const { error } = await sb.from('receitas_modelos').update({ pasta_id: pasta.id, atualizado_em: new Date().toISOString() })
+        .eq('id', m.id).eq('user_id', usuario.id).is('pasta_id', null);
+      if (error) ficaram.push({ nome: m.nome, motivo: /duplicate|unique/i.test(error.message) ? 'a pasta já tem um com esse nome' : error.message });
+      else movidos.push(m.nome);
+    }));
+  }
+  return { movidos: movidos.length, ficaram };
+}
+
+// ---- pessoas da pasta (só quem é admin da pasta vê e muda) ----
+const PAPEIS = ['membro', 'editor', 'admin'];
+async function pastaQueAdministro(sb, pastaId) {
+  const pasta = (await minhasPastas(sb)).find(p => p.id === String(pastaId || ''));
+  if (!pasta || pasta.papel !== 'admin') throw erroDeValidacao('Só quem administra a pasta pode mexer nas pessoas.');
+  return pasta;
+}
+async function listarMembros(sb, pastaId) {
+  const pasta = await pastaQueAdministro(sb, pastaId);
+  const { data, error } = await sb.from('receitas_membros').select('email, papel').eq('pasta_id', pasta.id).order('email');
+  if (error) throw new Error(error.message);
+  return { pasta: pasta.nome, membros: data || [] };
+}
+async function salvarMembro(sb, usuario, o) {
+  o = o || {};
+  const pasta = await pastaQueAdministro(sb, o.pastaId);
+  const email = String(o.email || '').trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw erroDeValidacao('E-mail inválido.');
+  const papel = PAPEIS.includes(o.papel) ? o.papel : 'membro';
+  if (email === String(usuario.email || '').toLowerCase() && papel !== 'admin') {
+    throw erroDeValidacao('Você não pode tirar o seu próprio papel de admin. Peça a outro admin da pasta.');
+  }
+  const { error } = await sb.from('receitas_membros').upsert({ pasta_id: pasta.id, email, papel }, { onConflict: 'pasta_id,email' });
   if (error) throw new Error(error.message);
   return { ok: true };
+}
+async function tirarMembro(sb, usuario, o) {
+  o = o || {};
+  const pasta = await pastaQueAdministro(sb, o.pastaId);
+  const email = String(o.email || '').trim().toLowerCase();
+  if (email === String(usuario.email || '').toLowerCase()) throw erroDeValidacao('Você não pode se tirar da pasta. Peça a outro admin.');
+  const { error } = await sb.from('receitas_membros').delete().eq('pasta_id', pasta.id).eq('email', email);
+  if (error) throw new Error(error.message);
+  return { ok: true };
+}
+// nova pasta de especialidade: só quem administra a Sina (o banco confere)
+async function criarPasta(sb, usuario, nome) {
+  nome = String(nome || '').replace(/\s+/g, ' ').trim();
+  if (!nome || nome.length > 60) throw erroDeValidacao('Dê um nome à pasta (até 60 caracteres).');
+  const { data, error } = await sb.from('receitas_pastas').insert({ nome }).select('id').maybeSingle();
+  if (error) {
+    if (/duplicate|unique/i.test(error.message)) throw erroDeValidacao('Já existe uma pasta com esse nome.');
+    if (/row-level security/i.test(error.message)) throw erroDeValidacao('Só quem administra a Sina cria pastas.');
+    throw new Error(error.message);
+  }
+  const { error: e2 } = await sb.from('receitas_membros').insert({ pasta_id: data.id, email: String(usuario.email || '').toLowerCase(), papel: 'admin' });
+  if (e2 && !/duplicate|unique/i.test(e2.message)) throw new Error(e2.message);
+  return { id: data.id };
 }
 
 function logoValida(url) {
@@ -250,7 +375,7 @@ function camposDoPaciente(p) {
 // Mesmas regras e mensagens do Apps Script (o front depende das mensagens).
 function validarProprios(p, proprios) {
   if (!String(p.nome || '').trim()) throw erroDeValidacao('Informe o nome do paciente.');
-  const nomes = f => proprios.filter(f).map(m => m.nome);
+  const nomes = f => proprios.filter(f).map(m => m.rotulo || m.nome);
   const algo = nomes(m => m.exigeCPF || m.exigeEnd);
   const sexo = String(p.sexo || '').toUpperCase();
   if (algo.length && !Object.prototype.hasOwnProperty.call(SEXO_TEXTO, sexo)) {
@@ -314,14 +439,14 @@ async function emitir(sb, p) {
   p = p || {};
   const selecionadas = Array.isArray(p.receitas) ? p.receitas.map(String) : [];
   const [todos, cab] = await Promise.all([meusModelos(sb), cabecalhoOuPadrao(sb)]);
-  const porNome = new Map(soReceitas(todos).map(m => [m.nome, m]));
+  const porNome = new Map(soReceitas(todos).map(m => [m.rotulo, m]));
   const docs = docsProprios(todos);
   const proprias = selecionadas.filter(n => porNome.has(n));
   const daPlanilha = selecionadas.filter(n => !porNome.has(n));
   const ativos = docsAtivos(p);
   const docsMeus = ativos.filter(a => docs.has(a.chave));
   const docsGoogle = ativos.filter(a => !docs.has(a.chave));
-  if (cab.soMeus) {
+  if (semPlanilha(cab, todos)) {
     if (daPlanilha.length) throw erroDeValidacao('Modelo não encontrado: ' + daPlanilha.join(', ') + '. Recarregue a página.');
     if (docsGoogle.length) throw erroDeValidacao('Você ainda não tem modelo de ' + docsGoogle.map(a => DOC_POR_CHAVE.get(a.chave).nome).join(', ') + '. Crie ou importe em Meus modelos.');
   }
@@ -443,7 +568,7 @@ function detectarDuasVias(texto) {
 async function importarLote(sb, usuario, o) {
   const inicio = Math.max(0, parseInt((o && o.inicio) || 0, 10));
   const r = await chamarAppsScript('exportarModelos', [{ inicio, qtd: 6 }]);
-  const existentes = await meusModelos(sb);
+  const existentes = pessoais(await meusModelos(sb));
   const porNome = new Map(soReceitas(existentes).map(m => [m.nome, m]));
   const docs = docsProprios(existentes);
   const feitos = [], avisos = [];
@@ -490,8 +615,8 @@ async function executar(fn, args, c) {
   if (fn === 'listarReceitas') {
     // se as tabelas de modelos ainda não existirem, a lista da planilha continua funcionando
     const [todos, cab] = await Promise.all([meusModelos(sb).catch(e => { console.error('receitas modelos', e.message); return []; }), cabecalhoOuPadrao(sb)]);
-    const meus = soReceitas(todos).map(m => ({ nome: m.nome, exigeCPF: m.exigeCPF, exigeEnd: m.exigeEnd, proprio: true }));
-    if (cab.soMeus) return meus;
+    const meus = soReceitas(todos).map(m => ({ nome: m.rotulo, exigeCPF: m.exigeCPF, exigeEnd: m.exigeEnd, proprio: true, grupo: m.pasta || undefined }));
+    if (semPlanilha(cab, todos)) return meus;
     const nomes = new Set(meus.map(m => m.nome));
     const planilha = await chamarAppsScript('listarReceitas', []);
     return (planilha || []).filter(r => !nomes.has(r.nome)).concat(meus);
@@ -499,7 +624,7 @@ async function executar(fn, args, c) {
   if (fn === 'listarExigenciasDocumentos') {
     const [todos, cab] = await Promise.all([meusModelos(sb).catch(() => []), cabecalhoOuPadrao(sb)]);
     const docs = docsProprios(todos);
-    const base = (cab.soMeus || docs.size === DOCS.length) ? [] : await chamarAppsScript('listarExigenciasDocumentos', []);
+    const base = (semPlanilha(cab, todos) || docs.size === DOCS.length) ? [] : await chamarAppsScript('listarExigenciasDocumentos', []);
     return DOCS.map(d => {
       const meu = docs.get(d.chave);
       if (meu) return { chave: d.chave, nome: d.nome, exigeCPF: meu.exigeCPF, exigeEnd: meu.exigeEnd };
@@ -510,16 +635,21 @@ async function executar(fn, args, c) {
     const [todos, cab] = await Promise.all([meusModelos(sb).catch(() => []), cabecalhoOuPadrao(sb)]);
     const meu = docsProprios(todos).get('ubs');
     if (meu) return contextoUBSDoTexto(meu.texto);
-    if (cab.soMeus) return { ok: false, erro: 'Você ainda não tem modelo de Carta à UBS.' };
+    if (semPlanilha(cab, todos)) return { ok: false, erro: 'Você ainda não tem modelo de Carta à UBS.' };
     return chamarAppsScript('getContextoUBS', []);
   }
   if (fn === 'emitirDocumentos') return emitir(sb, args[0]);
   if (fn === 'listarMeusModelos') {
-    const [modelos, cabecalho] = await Promise.all([meusModelos(sb).then(ms => comImagens(sb, ms)), meuCabecalho(sb)]);
-    return { modelos, cabecalho, documentos: DOCS };
+    const [modelos, cabecalho, admin] = await Promise.all([meusModelos(sb).then(ms => comImagens(sb, ms)), meuCabecalho(sb), sb.rpc('eh_admin')]);
+    return { modelos, cabecalho, documentos: DOCS, pastas: modelos.pastas || [], adminSina: !!(admin && admin.data === true) };
   }
   if (fn === 'salvarModelo') return salvarModelo(sb, usuario, args[0]);
   if (fn === 'apagarModelo') return apagarModelo(sb, usuario, args[0]);
+  if (fn === 'moverParaPasta') return moverParaPasta(sb, usuario, args[0]);
+  if (fn === 'listarMembros') return listarMembros(sb, args[0]);
+  if (fn === 'salvarMembro') return salvarMembro(sb, usuario, args[0]);
+  if (fn === 'tirarMembro') return tirarMembro(sb, usuario, args[0]);
+  if (fn === 'criarPasta') return criarPasta(sb, usuario, args[0]);
   if (fn === 'salvarCabecalho') return salvarCabecalho(sb, usuario, args[0]);
   if (fn === 'salvarSoMeus') return salvarSoMeus(sb, usuario, args[0]);
   if (fn === 'importarLote') return importarLote(sb, usuario, args[0]);
