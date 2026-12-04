@@ -99,6 +99,17 @@ function rxTestarConfiguracao() {
   Logger.log('Tudo certo.');
 }
 
+/**
+ * Rode UMA VEZ pelo editor: cria o segredo, guarda nas Propriedades do script
+ * e mostra no log para você colar em RECEITAS_GAS_SEGREDO na Vercel.
+ * (Não cole esse valor em chat nenhum.)
+ */
+function rxGerarSegredo() {
+  var s = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  PropertiesService.getScriptProperties().setProperty('SINA_SEGREDO', s);
+  Logger.log('Cole este valor em RECEITAS_GAS_SEGREDO na Vercel: ' + s);
+}
+
 /** ---------------- Listas ---------------- **/
 
 function rxListarExigenciasDocumentos() {
