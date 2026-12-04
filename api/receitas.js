@@ -116,6 +116,26 @@ async function meusModelos(sb) {
   }));
 }
 const soReceitas = ms => ms.filter(m => !m.chave);
+
+// A imagem do modelo (marcador [[imagem]]) é pesada: só vem quando o texto pede.
+const TEM_IMAGEM = /\[\[\s*imagem\s*\]\]/i;
+async function comImagens(sb, modelos) {
+  const ids = modelos.filter(m => m && m.id && TEM_IMAGEM.test(m.texto || '')).map(m => m.id);
+  if (!ids.length) return modelos;
+  const { data, error } = await sb.from('receitas_modelos').select('id, imagem').in('id', ids);
+  if (error) throw new Error(error.message);
+  const mapa = new Map((data || []).map(x => [x.id, x.imagem || null]));
+  modelos.forEach(m => { if (m && mapa.has(m.id)) m.imagem = mapa.get(m.id); });
+  return modelos;
+}
+const IMAGEM_OK = /^data:image\/(png|jpe?g);base64,[A-Za-z0-9+/=]+$/;
+function imagemValida(v) {
+  if (v === null || v === '') return null;
+  const t = String(v);
+  if (!IMAGEM_OK.test(t)) throw erroDeValidacao('Imagem inválida: use PNG ou JPG.');
+  if (t.length > 2000000) throw erroDeValidacao('Imagem grande demais (máximo ~1,5 MB).');
+  return t;
+}
 const docsProprios = ms => new Map(ms.filter(m => m.chave).map(m => [m.chave, m]));
 
 async function meuCabecalho(sb) {
@@ -158,6 +178,7 @@ async function salvarModelo(sb, usuario, m) {
     atualizado_em: new Date().toISOString()
   };
   if (doc) linha.chave = doc.chave;
+  if (Object.prototype.hasOwnProperty.call(m, 'imagem')) linha.imagem = imagemValida(m.imagem);
   const q = m.id
     ? sb.from('receitas_modelos').update(linha).eq('id', m.id).eq('user_id', usuario.id)
     : sb.from('receitas_modelos').insert(Object.assign({ user_id: usuario.id }, linha));
@@ -308,7 +329,9 @@ async function emitir(sb, p) {
   if (!selecionadas.length && !ativos.length) {
     throw erroDeValidacao('Selecione ao menos um documento: receita(s), atestado, encaminhamento, cuidados pós sutura, retorno ao PS ou carta à UBS.');
   }
-  validarProprios(p, proprias.map(n => porNome.get(n)).concat(docsMeus.map(a => docs.get(a.chave))));
+  const usados = proprias.map(n => porNome.get(n)).concat(docsMeus.map(a => docs.get(a.chave)));
+  validarProprios(p, usados);
+  const imagens = comImagens(sb, usados).then(() => null, e => e); // em paralelo com o Apps Script
 
   // o que ainda é da planilha vai para o Apps Script (documentos próprios saem do pedido)
   let gas = { pdfs: [], receitasGeradas: [] };
@@ -323,6 +346,8 @@ async function emitir(sb, p) {
   const pdfDocGoogle = new Map(docsGoogle.map((a, i) => [a.chave, (gas.pdfs || [])[geradas.length + i]]));
 
   // receitas na ordem em que foram escolhidas, depois os documentos na ordem fixa
+  const erroImagens = await imagens;
+  if (erroImagens) throw erroImagens;
   const campos = camposDoPaciente(p);
   const b64 = async (modelo, extras) => Buffer.from(await pdfDoModeloComVias(modelo, cab, Object.assign({}, campos, extras || {}))).toString('base64');
   const lista = [];
@@ -353,7 +378,8 @@ async function previa(sb, m) {
   m = m || {};
   const modelo = {
     nome: String(m.nome || 'Prévia'), texto: String(m.texto || ''), exigeCPF: !!m.exigeCPF, exigeEnd: !!m.exigeEnd,
-    tamanho: m.tamanho === 'A5' ? 'A5' : 'A4', vias: Number(m.vias) === 2 ? 2 : 1, viasLayout: m.viasLayout === 'separadas' ? 'separadas' : 'lado'
+    tamanho: m.tamanho === 'A5' ? 'A5' : 'A4', vias: Number(m.vias) === 2 ? 2 : 1, viasLayout: m.viasLayout === 'separadas' ? 'separadas' : 'lado',
+    imagem: m.imagem ? imagemValida(m.imagem) : null
   };
   const cab = await meuCabecalho(sb);
   return { pdfBase64: Buffer.from(await pdfDoModeloComVias(modelo, cab, exemplo)).toString('base64'), nomeArquivo: 'Previa - ' + modelo.nome + '.pdf' };
@@ -382,7 +408,7 @@ const CAMPO_PACIENTE = /<<\s*(NOME|DATA|CPF|END|SEXO)\s*>>/i;
 
 // Tira do texto de uma receita o que a Sina já põe sozinha (paciente, data,
 // assinatura). Devolve { texto, tiradas }.
-function limparTextoImportado(texto, ehDocumento) {
+function limparTextoImportado(texto, ehDocumento, manterVias) {
   const tiradas = [];
   let rotuloVia = false;
   let linhas = String(texto || '').replace(/\r\n?/g, '\n').split('\n');
@@ -391,8 +417,9 @@ function limparTextoImportado(texto, ehDocumento) {
     if (!s) return true;
     const assinatura = /^[_.\-–—\s]{5,}$/.test(s) || /^(assinatura|carimbo)(\s+(e|do|da)\s+(carimbo|assinatura|m[eé]dic[oa]|prescritor|profissional))*\s*:?[\s_.]*$/i.test(s);
     const resto = s.replace(/<<[^>]*>>/g, '').replace(/\b(paciente|nome|data|cpf|endere[çc]o|sexo)\b/gi, '').replace(/[\s:,.\-–_()|/]/g, '');
-    const soPaciente = !ehDocumento && CAMPO_PACIENTE.test(s) && resto.length < 15;
-    const via = /^\d\s*[ªa°º.]?\s*via\b/i.test(s) && s.length < 40;
+    // em documento, só tira a linha de rótulo ("Paciente: <<NOME>>"), não frases com o nome
+    const soPaciente = CAMPO_PACIENTE.test(s) && resto.length < 15 && (!ehDocumento || /^(paciente|nome|data|cpf|endere[çc]o)\s*:/i.test(s));
+    const via = !manterVias && /^\d\s*[ªa°º.]?\s*via\b/i.test(s) && s.length < 40;
     if (via) rotuloVia = true;
     if (assinatura || soPaciente || via) { tiradas.push(s); return false; }
     return true;
@@ -423,7 +450,8 @@ async function importarLote(sb, usuario, o) {
   for (const it of r.itens || []) {
     if (it.erro || !String(it.texto || '').trim()) { avisos.push({ nome: it.nome, motivo: it.erro ? 'não abriu: ' + it.erro : 'documento vazio' }); continue; }
     const doc = it.chave ? DOC_POR_CHAVE.get(it.chave) : null;
-    const limpo = limparTextoImportado(it.texto, !!doc);
+    // com várias folhas ([[nova página]]), a "2ª via" escrita é só de uma folha: fica como está
+    const limpo = limparTextoImportado(it.texto, !!doc, /\[\[\s*nova\s+p[aá]gina\s*\]\]/i.test(it.texto));
     let texto = limpo.texto, vias = 1, layout = 'lado';
     if (it.duasVias) vias = 2;
     else if (it.deitado) {
@@ -437,10 +465,11 @@ async function importarLote(sb, usuario, o) {
     const conhecidos = new Set(['NOME', 'DATA', 'CPF', 'END', 'SEXO'].concat(doc ? doc.campos : []));
     const estranhos = [...new Set((texto.match(/<<\s*([A-Z_]+)\s*>>/g) || []).map(x => x.replace(/[<>\s]/g, '')))].filter(k => !conhecidos.has(k));
     if (estranhos.length) avisos.push({ nome: it.nome, motivo: 'campo que a Sina não preenche: ' + estranhos.map(k => '<<' + k + '>>').join(', ') });
+    if (TEM_IMAGEM.test(texto) && !(it.imagem && IMAGEM_OK.test(it.imagem) && it.imagem.length <= 2000000)) avisos.push({ nome: it.nome, motivo: 'a imagem não veio (formato ou tamanho): envie de novo no editor' });
     if (limpo.tiradas.length) avisos.push({ nome: it.nome, motivo: 'tirei linhas que a Sina já põe: ' + limpo.tiradas.slice(0, 3).join(' | ') });
     const linha = {
       nome: doc ? doc.nome : it.nome, texto: texto.slice(0, 20000), exige_cpf: !!it.exigeCPF, exige_end: !!it.exigeEnd,
-      tamanho: it.a5 ? 'A5' : 'A4', vias, vias_layout: layout, chave: doc ? doc.chave : null, atualizado_em: new Date().toISOString()
+      tamanho: it.a5 ? 'A5' : 'A4', vias, vias_layout: layout, imagem: it.imagem && IMAGEM_OK.test(it.imagem) && it.imagem.length <= 2000000 ? it.imagem : null, chave: doc ? doc.chave : null, atualizado_em: new Date().toISOString()
     };
     const atual = doc ? docs.get(doc.chave) : porNome.get(it.nome);
     const q = atual
@@ -486,7 +515,7 @@ async function executar(fn, args, c) {
   }
   if (fn === 'emitirDocumentos') return emitir(sb, args[0]);
   if (fn === 'listarMeusModelos') {
-    const [modelos, cabecalho] = await Promise.all([meusModelos(sb), meuCabecalho(sb)]);
+    const [modelos, cabecalho] = await Promise.all([meusModelos(sb).then(ms => comImagens(sb, ms)), meuCabecalho(sb)]);
     return { modelos, cabecalho, documentos: DOCS };
   }
   if (fn === 'salvarModelo') return salvarModelo(sb, usuario, args[0]);

@@ -72,6 +72,15 @@
           <textarea id="mmTexto" class="input mm-texto" rows="10" placeholder="Ex.:&#10;**Uso oral**&#10;1. Amoxicilina 500 mg ---------- 21 cápsulas&#10;   Tomar 1 cápsula de 8/8 horas por 7 dias."></textarea>
         </div>
         <div class="field">
+          <label>Imagem (opcional)</label>
+          <div class="tiny" style="margin-bottom:6px">Escreva <code>[[imagem]]</code> no texto onde ela entra: fica à esquerda, com o texto seguinte ao lado. <code>[[nova página]]</code> começa outra folha, com cabeçalho e assinatura próprios.</div>
+          <div class="mm-img" id="mmImgBox"></div>
+          <div class="mm-checks">
+            <label class="btn-inline btn-ghost mm-img-btn">Escolher imagem<input type="file" accept="image/png,image/jpeg" id="mmImgArq" hidden></label>
+            <button type="button" class="btn-inline btn-ghost" id="mmImgTirar" style="display:none">Tirar imagem</button>
+          </div>
+        </div>
+        <div class="field">
           <label>O modelo exige</label>
           <div class="mm-checks">
             <label class="ni"><input type="checkbox" id="mmCpf"> CPF do paciente</label>
@@ -105,6 +114,8 @@
 
   const css = `
   .mm-modal{max-width:640px}
+  .mm-img img{max-width:180px;max-height:140px;border:1px solid var(--stroke);border-radius:10px;display:block;margin-bottom:8px;background:#fff}
+  .mm-img-btn{cursor:pointer}
   .mm-itens{margin-top:12px;border:1px solid var(--stroke);border-radius:14px;overflow:hidden}
   .mm-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--stroke)}
   .mm-item:last-child{border-bottom:0}
@@ -145,6 +156,7 @@
   let editandoChave = null;
   const logos = { 1: null, 2: null };
   let editando = null; // id do modelo em edição (null = novo)
+  let imagemAtual = null; // data URL da imagem do modelo em edição
   let pdfPrevia = '';
 
   function montar() {
@@ -167,6 +179,21 @@
     $('mmRodapeSalvar').addEventListener('click', salvarCabecalho);
     $('mmVias').addEventListener('change', atualizarVias);
     document.querySelectorAll('input[name="mmLayout"]').forEach(r => r.addEventListener('change', atualizarVias));
+    $('mmImgArq').addEventListener('change', async ev => {
+      const arq = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
+      if (!arq) return;
+      try {
+        imagemAtual = await reduzir(arq, 1400, 1400, 'image/jpeg');
+        if (!/\[\[\s*imagem\s*\]\]/i.test($('mmTexto').value)) $('mmTexto').value = '[[imagem]]\n' + $('mmTexto').value;
+        desenharImagem();
+      } catch (e) { $('mmErro').textContent = msgErro(e); }
+    });
+    $('mmImgTirar').addEventListener('click', () => {
+      imagemAtual = null;
+      $('mmTexto').value = $('mmTexto').value.replace(/^[ \t]*\[\[\s*imagem\s*\]\][ \t]*\n?/gim, '');
+      desenharImagem();
+    });
     ['mmNome', 'mmTexto'].forEach(id => $(id).addEventListener('input', () => { $('mmErro').textContent = ''; }));
     ['mmItens', 'mmDocs'].forEach(id => $(id).addEventListener('click', ev => {
       const ed = ev.target.closest('[data-editar]');
@@ -259,6 +286,8 @@
     $('mmVias').checked = !!(m && Number(m.vias) === 2);
     document.querySelectorAll('input[name="mmLayout"]').forEach(r => { r.checked = r.value === ((m && m.viasLayout) || 'lado'); });
     atualizarVias();
+    imagemAtual = (m && m.imagem) || null;
+    desenharImagem();
     $('mmErro').textContent = '';
     $('mmLista').style.display = 'none';
     $('mmEditor').style.display = '';
@@ -276,7 +305,8 @@
       exigeEnd: $('mmEnd').checked,
       tamanho: tam ? tam.value : 'A4',
       vias: $('mmVias').checked ? 2 : 1,
-      viasLayout: (document.querySelector('input[name="mmLayout"]:checked') || {}).value || 'lado'
+      viasLayout: (document.querySelector('input[name="mmLayout"]:checked') || {}).value || 'lado',
+      imagem: imagemAtual
     };
   }
 
@@ -381,7 +411,12 @@
   }
 
   // reduz a imagem no navegador (máx. 600×240) antes de guardar
-  function reduzir(arquivo) {
+  function desenharImagem() {
+    $('mmImgBox').innerHTML = imagemAtual ? '<img alt="Imagem do modelo" src="' + escapeHtml(imagemAtual) + '">' : '';
+    $('mmImgTirar').style.display = imagemAtual ? '' : 'none';
+  }
+
+  function reduzir(arquivo, maxW = 600, maxH = 240, tipo = 'image/png') {
     return new Promise((ok, falha) => {
       const leitor = new FileReader();
       leitor.onerror = () => falha(new Error('Não foi possível ler a imagem.'));
@@ -389,13 +424,21 @@
         const img = new Image();
         img.onerror = () => falha(new Error('Arquivo de imagem inválido.'));
         img.onload = () => {
-          const k = Math.min(1, 600 / img.width, 240 / img.height);
+          const k = Math.min(1, maxW / img.width, maxH / img.height);
           const c = document.createElement('canvas');
           c.width = Math.max(1, Math.round(img.width * k));
           c.height = Math.max(1, Math.round(img.height * k));
           c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-          let url = c.toDataURL('image/png');
-          if (url.length > 380000) url = c.toDataURL('image/jpeg', 0.9);
+          let url;
+          if (tipo === 'image/jpeg') {
+            // fundo branco (JPG não tem transparência) e qualidade caindo até caber
+            const g = document.createElement('canvas'); g.width = c.width; g.height = c.height;
+            const cx = g.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, g.width, g.height); cx.drawImage(c, 0, 0);
+            for (const q of [0.88, 0.75, 0.6, 0.45]) { url = g.toDataURL('image/jpeg', q); if (url.length < 1500000) break; }
+          } else {
+            url = c.toDataURL('image/png');
+            if (url.length > 380000) url = c.toDataURL('image/jpeg', 0.9);
+          }
           ok(url);
         };
         img.src = leitor.result;

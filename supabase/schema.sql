@@ -453,6 +453,11 @@ alter table public.receitas_modelos add constraint receitas_modelos_chave
   check (chave is null or chave in ('atestado', 'amb', 'sutura', 'ps', 'ubs'));
 create unique index if not exists receitas_modelos_user_chave
   on public.receitas_modelos (user_id, chave) where chave is not null;
+-- imagem do modelo (marcador [[imagem]] no texto), ex.: desenho dos cuidados com a ferida
+alter table public.receitas_modelos add column if not exists imagem text;
+alter table public.receitas_modelos drop constraint if exists receitas_modelos_imagem;
+alter table public.receitas_modelos add constraint receitas_modelos_imagem
+  check (imagem is null or (length(imagem) <= 2000000 and imagem ~ '^data:image/(png|jpe?g);base64,'));
 alter table public.receitas_modelos enable row level security;
 drop policy if exists receitas_modelos_dono on public.receitas_modelos;
 create policy receitas_modelos_dono on public.receitas_modelos for all to authenticated

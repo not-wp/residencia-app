@@ -450,6 +450,7 @@ function rxExportarModelos(opcoes) {
       var extra = {};
       item.texto = rxTextoDoCorpo_(corpo, extra);
       item.duasVias = !!extra.duasVias;
+      if (extra.imagem) item.imagem = extra.imagem;
     } catch (e) {
       item.erro = e.message;
       item.texto = '';
@@ -468,6 +469,18 @@ function rxTextoDoCorpo_(corpo, extra) {
     try { var t = el.editAsText(); return t.getText().trim() && t.isBold() === true; } catch (e) { return false; }
   };
   var porParagrafo = function (el) {
+    // imagens e quebras de página dentro do parágrafo viram marcadores
+    var temImagem = false, temQuebra = false;
+    for (var k = 0; k < el.getNumChildren(); k++) {
+      var filho = el.getChild(k), tf = filho.getType();
+      if (tf === tipos.PAGE_BREAK) temQuebra = true;
+      if (tf === tipos.INLINE_IMAGE) { temImagem = true; rxGuardarImagem_(filho, extra); }
+    }
+    try {
+      var soltas = el.getPositionedImages();
+      if (soltas && soltas.length) { temImagem = true; rxGuardarImagem_(soltas[0], extra); }
+    } catch (e) { /* parágrafo sem imagens posicionadas */ }
+    if (temImagem) linhas.push('[[imagem]]');
     var txt = el.getText().replace(/\u000b/g, '\n').replace(/\s+$/, '');
     if (el.getType() === tipos.LIST_ITEM) {
       var id = el.getListId(), nivel = el.getNestingLevel();
@@ -480,7 +493,8 @@ function rxTextoDoCorpo_(corpo, extra) {
       txt = recuo + (numerado ? contadores[chave] + '. ' : '• ') + txt.trim();
     }
     if (txt.trim() && negritoTotal(el)) txt = '**' + txt.trim() + '**';
-    linhas.push(txt);
+    if (txt.trim() || !temImagem) linhas.push(txt);
+    if (temQuebra) linhas.push('[[nova página]]');
   };
   for (var i = 0; i < corpo.getNumChildren(); i++) {
     var el = corpo.getChild(i);
@@ -493,6 +507,21 @@ function rxTextoDoCorpo_(corpo, extra) {
   linhas.forEach(function (l) { if (l.trim() || (out.length && out[out.length - 1].trim())) out.push(l); });
   while (out.length && !out[out.length - 1].trim()) out.pop();
   return out.join('\n');
+}
+
+// Guarda a 1ª imagem do documento como data URL (PNG/JPEG, até ~1,4 MB).
+function rxGuardarImagem_(img, extra) {
+  if (extra.imagem || extra.imagemErro) return;
+  try {
+    var blob = img.getBlob();
+    var tipo = String(blob.getContentType() || '').toLowerCase();
+    if (tipo !== 'image/png' && tipo !== 'image/jpeg') { blob = blob.getAs('image/png'); tipo = 'image/png'; }
+    var b64 = Utilities.base64Encode(blob.getBytes());
+    if (b64.length > 1950000) { extra.imagemErro = 'grande demais'; return; }
+    extra.imagem = 'data:' + tipo + ';base64,' + b64;
+  } catch (e) {
+    extra.imagemErro = e.message;
+  }
 }
 
 // Tabela: cada célula vira o seu bloco de linhas (mantém as quebras de parágrafo).
