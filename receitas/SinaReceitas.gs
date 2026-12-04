@@ -275,20 +275,19 @@ function rxGerarPdfs(payload) {
  * Gera os PDFs em 3 rodadas paralelas (copiar → trocar placeholders → exportar)
  * e apaga as cópias no fim, mesmo se der erro. Devolve os bytes de cada PDF,
  * na mesma ordem de `trabalhos`.
+ *
+ * Plano B: se o Google recusar alguma chamada rápida (ex.: API do Docs não
+ * ativada no projeto), aquele documento é feito do jeito antigo (DriveApp /
+ * DocumentApp), um por vez. Fica mais lento, mas funciona.
  */
 function rxGerarEmParalelo_(trabalhos) {
-  var token = ScriptApp.getOAuthToken();
-  var auth = { Authorization: 'Bearer ' + token };
-  var copias = [];
-  var conferir = function (resps, etapa) {
-    resps.forEach(function (r, i) {
-      var c = r.getResponseCode();
-      if (c < 200 || c >= 300) {
-        throw new Error('Falha ao ' + etapa + ' o documento ' + (i + 1) + ' (HTTP ' + c + '). Tente de novo.');
-      }
-    });
+  var auth = { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() };
+  var ok = function (r) { return r.getResponseCode() >= 200 && r.getResponseCode() < 300; };
+  var motivo = function (r) {
+    try { var e = JSON.parse(r.getContentText()).error; return (e && e.message) || ('HTTP ' + r.getResponseCode()); }
+    catch (x) { return 'HTTP ' + r.getResponseCode(); }
   };
-  var comRetentativa = function (pedidos, etapa) {
+  var lote = function (pedidos) {
     var resps = UrlFetchApp.fetchAll(pedidos);
     var refazer = [];
     resps.forEach(function (r, i) { if (r.getResponseCode() === 429 || r.getResponseCode() >= 500) refazer.push(i); });
@@ -297,28 +296,29 @@ function rxGerarEmParalelo_(trabalhos) {
       var novas = UrlFetchApp.fetchAll(refazer.map(function (i) { return pedidos[i]; }));
       refazer.forEach(function (i, k) { resps[i] = novas[k]; });
     }
-    conferir(resps, etapa);
     return resps;
   };
+  var avisos = [];
+  var ids = [];
 
   try {
     // Rodada A: copiar todos os modelos
-    var respA = UrlFetchApp.fetchAll(trabalhos.map(function (t) {
+    var respA = lote(trabalhos.map(function (t) {
       return {
         url: 'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(t.id) + '/copy?supportsAllDrives=true&fields=id',
         method: 'post', contentType: 'application/json', headers: auth, muteHttpExceptions: true,
         payload: JSON.stringify({ name: '_tmp_sina_' + Utilities.getUuid() })
       };
     }));
-    respA.forEach(function (r) {
-      if (r.getResponseCode() >= 200 && r.getResponseCode() < 300) copias.push(JSON.parse(r.getContentText()).id);
+    respA.forEach(function (r, i) {
+      if (ok(r)) { ids[i] = JSON.parse(r.getContentText()).id; return; }
+      avisos.push('copiar: ' + motivo(r));
+      ids[i] = DriveApp.getFileById(trabalhos[i].id).makeCopy('_tmp_sina_' + Utilities.getUuid()).getId();
     });
-    conferir(respA, 'copiar');
-    var ids = respA.map(function (r) { return JSON.parse(r.getContentText()).id; });
 
     // Rodada B: trocar os placeholders (corpo, cabeçalho e rodapé numa chamada só).
     // replaceAllText não aceita regex: mandamos <<CHAVE>> e << CHAVE >>.
-    comRetentativa(trabalhos.map(function (t, i) {
+    var respB = lote(trabalhos.map(function (t, i) {
       var reqs = [];
       Object.keys(t.rep).forEach(function (k) {
         var valor = t.rep[k] == null ? '' : String(t.rep[k]);
@@ -331,29 +331,61 @@ function rxGerarEmParalelo_(trabalhos) {
         method: 'post', contentType: 'application/json', headers: auth, muteHttpExceptions: true,
         payload: JSON.stringify({ requests: reqs })
       };
-    }), 'preencher');
+    }));
+    respB.forEach(function (r, i) {
+      if (ok(r)) return;
+      avisos.push('preencher: ' + motivo(r));
+      rxPreencherDoJeitoAntigo_(ids[i], trabalhos[i].rep);
+    });
 
     // Rodada C: exportar como PDF
-    var respC = comRetentativa(ids.map(function (id) {
+    var respC = lote(ids.map(function (id) {
       return {
         url: 'https://www.googleapis.com/drive/v3/files/' + id + '/export?mimeType=application/pdf',
         method: 'get', headers: auth, muteHttpExceptions: true
       };
-    }), 'exportar');
-    return respC.map(function (r) { return r.getContent(); });
+    }));
+    var pdfs = respC.map(function (r, i) {
+      if (ok(r)) return r.getContent();
+      avisos.push('exportar: ' + motivo(r));
+      return DriveApp.getFileById(ids[i]).getAs('application/pdf').getBytes();
+    });
+    if (avisos.length) Logger.log('Plano B usado: ' + avisos.join(' | '));
+    return pdfs;
   } finally {
     // Limpeza: apaga de vez (não fica na lixeira com dados do paciente)
-    if (copias.length) {
+    var criadas = ids.filter(function (x) { return x; });
+    if (criadas.length) {
+      var respD = [];
       try {
-        UrlFetchApp.fetchAll(copias.map(function (id) {
+        respD = UrlFetchApp.fetchAll(criadas.map(function (id) {
           return {
             url: 'https://www.googleapis.com/drive/v3/files/' + id + '?supportsAllDrives=true',
             method: 'delete', headers: auth, muteHttpExceptions: true
           };
         }));
-      } catch (e) { /* ignora */ }
+      } catch (e) { /* cai no plano B abaixo */ }
+      criadas.forEach(function (id, i) {
+        if (respD[i] && ok(respD[i])) return;
+        try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* ignora */ }
+      });
     }
   }
+}
+
+// Troca os placeholders <<CHAVE>> (com espaços opcionais) no corpo, cabeçalho e rodapé.
+function rxPreencherDoJeitoAntigo_(docId, rep) {
+  var doc = DocumentApp.openById(docId);
+  var partes = [doc.getBody()];
+  try { if (doc.getHeader()) partes.push(doc.getHeader()); } catch (e) { /* sem cabeçalho */ }
+  try { if (doc.getFooter()) partes.push(doc.getFooter()); } catch (e) { /* sem rodapé */ }
+  partes.forEach(function (el) {
+    Object.keys(rep).forEach(function (k) {
+      var valor = (rep[k] == null ? '' : String(rep[k])).replace(/\$/g, '\\$');
+      el.replaceText('<<\\s*' + k + '\\s*>>', valor);
+    });
+  });
+  doc.saveAndClose();
 }
 
 /** ---------------- Prévia da Carta à UBS ---------------- **/
