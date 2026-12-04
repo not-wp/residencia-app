@@ -7,9 +7,6 @@
 (function () {
   'use strict';
 
-  const CAMPOS = [
-    ['NOME', 'nome do paciente'], ['DATA', 'data de hoje'], ['CPF', 'CPF'], ['END', 'endereço'], ['SEXO', 'sexo']
-  ];
 
   const html = `
   <div id="mmBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="mmTitulo">
@@ -53,7 +50,7 @@
             <label for="mmTexto">Texto da receita</label>
             <span class="tiny">Linha entre <b>**</b> sai em negrito</span>
           </div>
-          <div class="mm-campos" id="mmCampos"></div>
+          <div class="tiny" style="margin-bottom:6px">Escreva só a medicação e as orientações. Nome do paciente, data, e CPF/endereço (quando marcados abaixo) entram sozinhos no cabeçalho.</div>
           <textarea id="mmTexto" class="input mm-texto" rows="10" placeholder="Ex.:&#10;**Uso oral**&#10;1. Amoxicilina 500 mg ---------- 21 cápsulas&#10;   Tomar 1 cápsula de 8/8 horas por 7 dias."></textarea>
         </div>
         <div class="field">
@@ -132,19 +129,6 @@
     const t = document.createElement('template');
     t.innerHTML = html.trim();
     document.body.appendChild(t.content.firstChild);
-
-    $('mmCampos').innerHTML = CAMPOS.map(([k, d]) =>
-      `<button type="button" data-campo="${k}" title="Inserir ${d}">&lt;&lt;${k}&gt;&gt;</button>`).join('');
-    $('mmCampos').addEventListener('click', ev => {
-      const b = ev.target.closest('[data-campo]');
-      if (!b) return;
-      const ta = $('mmTexto');
-      const txt = '<<' + b.getAttribute('data-campo') + '>>';
-      const ini = ta.selectionStart, fim = ta.selectionEnd;
-      ta.value = ta.value.slice(0, ini) + txt + ta.value.slice(fim);
-      ta.focus();
-      ta.selectionStart = ta.selectionEnd = ini + txt.length;
-    });
 
     $('btnMeusModelos').addEventListener('click', abrir);
     $('mmFechar').addEventListener('click', fechar);
