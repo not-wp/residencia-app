@@ -168,8 +168,7 @@ function logoValida(url) {
 async function salvarCabecalho(sb, usuario, c) {
   c = c || {};
   const linha = { user_id: usuario.id, logo1: logoValida(c.logo1), logo2: logoValida(c.logo2), atualizado_em: new Date().toISOString() };
-  // se só uma logo, ela fica sempre na posição 1
-  if (!linha.logo1 && linha.logo2) { linha.logo1 = linha.logo2; linha.logo2 = null; }
+  // logo 1 = esquerda, logo 2 = direita (uma só pode ficar em qualquer lado)
   const { error } = await sb.from('receitas_cabecalho').upsert(linha, { onConflict: 'user_id' });
   if (error) throw new Error(error.message);
   return { ok: true };

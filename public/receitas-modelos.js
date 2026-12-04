@@ -22,15 +22,15 @@
         </div>
         <div class="sep"></div>
         <h3 style="font-size:15px">Logos do cabeçalho</h3>
-        <div class="muted">Até 2 imagens (PNG ou JPG) no topo dos seus modelos: com uma, ela fica no centro; com duas, uma de cada lado. Embaixo vai só a linha para carimbo e assinatura.</div>
+        <div class="muted">Até 2 imagens (PNG ou JPG), uma à esquerda e outra à direita. Os dados do paciente e a data ficam ao lado delas. Embaixo vai só a linha para carimbo e assinatura.</div>
         <div class="mm-logos">
           <div class="mm-logo" data-slot="1">
-            <div class="mm-logo-img" id="mmLogo1Img"><span>Logo 1</span></div>
+            <div class="mm-logo-img" id="mmLogo1Img"><span>Esquerda</span></div>
             <label class="btn outline btn-mini mm-logo-btn">Escolher<input type="file" accept="image/png,image/jpeg" data-logo="1" hidden></label>
             <button type="button" class="mm-tirar" data-tirar="1">Tirar</button>
           </div>
           <div class="mm-logo" data-slot="2">
-            <div class="mm-logo-img" id="mmLogo2Img"><span>Logo 2</span></div>
+            <div class="mm-logo-img" id="mmLogo2Img"><span>Direita</span></div>
             <label class="btn outline btn-mini mm-logo-btn">Escolher<input type="file" accept="image/png,image/jpeg" data-logo="2" hidden></label>
             <button type="button" class="mm-tirar" data-tirar="2">Tirar</button>
           </div>
@@ -100,7 +100,7 @@
   .mm-texto{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;line-height:1.5;min-height:200px}
   .mm-checks{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:4px}
   .mm-checks .ni, .mm-vias{font-size:14px;color:var(--ink)}
-  .mm-logos{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}
+  .mm-logos{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:10px}
   .mm-logo{display:flex;flex-direction:column;align-items:center;gap:6px}
   .mm-logo-img{width:150px;height:72px;border:1px dashed var(--line-strong);border-radius:14px;display:flex;align-items:center;justify-content:center;
     background:#fff;overflow:hidden;color:var(--faint);font-size:12px;font-weight:700}
@@ -283,7 +283,7 @@
 
   function desenharLogos() {
     [1, 2].forEach(n => {
-      $('mmLogo' + n + 'Img').innerHTML = logos[n] ? `<img alt="Logo ${n}" src="${logos[n]}">` : `<span>Logo ${n}</span>`;
+      $('mmLogo' + n + 'Img').innerHTML = logos[n] ? `<img alt="Logo ${n}" src="${logos[n]}">` : `<span>${n === 1 ? 'Esquerda' : 'Direita'}</span>`;
       document.querySelector(`[data-tirar="${n}"]`).style.visibility = logos[n] ? 'visible' : 'hidden';
     });
   }
@@ -328,7 +328,6 @@
     $('mmLogoMsg').textContent = 'Salvando…';
     try {
       await chamar('salvarCabecalho', { logo1: logos[1], logo2: logos[2] });
-      if (!logos[1] && logos[2]) { logos[1] = logos[2]; logos[2] = null; }
       desenharLogos();
       $('mmLogoMsg').textContent = 'Logos salvas.';
     } catch (e) {
