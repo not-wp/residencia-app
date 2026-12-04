@@ -447,7 +447,9 @@ function rxExportarModelos(opcoes) {
       var w = corpo.getPageWidth(), h = corpo.getPageHeight();
       item.deitado = w > h;
       item.a5 = Math.min(w, h) < 480;
-      item.texto = rxTextoDoCorpo_(corpo);
+      var extra = {};
+      item.texto = rxTextoDoCorpo_(corpo, extra);
+      item.duasVias = !!extra.duasVias;
     } catch (e) {
       item.erro = e.message;
       item.texto = '';
@@ -457,7 +459,8 @@ function rxExportarModelos(opcoes) {
   return { total: nomes.length, inicio: inicio, itens: itens, proximo: inicio + itens.length < nomes.length ? inicio + itens.length : null };
 }
 
-function rxTextoDoCorpo_(corpo) {
+function rxTextoDoCorpo_(corpo, extra) {
+  extra = extra || {};
   var linhas = [];
   var contadores = {};
   var tipos = DocumentApp.ElementType;
@@ -483,20 +486,53 @@ function rxTextoDoCorpo_(corpo) {
     var el = corpo.getChild(i);
     var tipo = el.getType();
     if (tipo === tipos.PARAGRAPH || tipo === tipos.LIST_ITEM) porParagrafo(el);
-    else if (tipo === tipos.TABLE) {
-      for (var r = 0; r < el.getNumRows(); r++) {
-        var linha = el.getRow(r);
-        var cels = [];
-        for (var c = 0; c < linha.getNumCells(); c++) cels.push(linha.getCell(c).getText().replace(/\s+/g, ' ').trim());
-        linhas.push(cels.filter(function (x) { return x; }).join('   '));
-      }
-    }
+    else if (tipo === tipos.TABLE) rxTabelaEmTexto_(el, linhas, porParagrafo, tipos, extra);
   }
   // tira linhas em branco repetidas e as das pontas
   var out = [];
   linhas.forEach(function (l) { if (l.trim() || (out.length && out[out.length - 1].trim())) out.push(l); });
   while (out.length && !out[out.length - 1].trim()) out.pop();
   return out.join('\n');
+}
+
+// Tabela: cada célula vira o seu bloco de linhas (mantém as quebras de parágrafo).
+// Duas colunas iguais (1ª e 2ª via lado a lado) viram uma só, e marca extra.duasVias.
+function rxTabelaEmTexto_(tab, linhas, porParagrafo, tipos, extra) {
+  var celulaEmLinhas = function (cel) {
+    var antes = linhas.length;
+    for (var k = 0; k < cel.getNumChildren(); k++) {
+      var f = cel.getChild(k), t = f.getType();
+      if (t === tipos.PARAGRAPH || t === tipos.LIST_ITEM) porParagrafo(f);
+      else if (t === tipos.TABLE) rxTabelaEmTexto_(f, linhas, porParagrafo, tipos, extra);
+    }
+    return linhas.splice(antes, linhas.length - antes);
+  };
+  var colunas = [];
+  for (var r = 0; r < tab.getNumRows(); r++) {
+    var linha = tab.getRow(r);
+    for (var c = 0; c < linha.getNumCells(); c++) {
+      colunas[c] = colunas[c] || [];
+      colunas[c].push(celulaEmLinhas(linha.getCell(c)));
+    }
+  }
+  // compara as colunas sem as linhas "1ª via…/2ª via…", que mudam de uma para a outra
+  var texto = function (col) {
+    return col.map(function (b) {
+      return b.filter(function (l) { return !/^\W*\d\s*[ªa°º.]?\s*via\b/i.test(l.replace(/\*\*/g, '').trim()); }).join('\n');
+    }).join('\n').replace(/\s+/g, ' ').trim();
+  };
+  if (colunas.length === 2 && texto(colunas[0]) && texto(colunas[0]) === texto(colunas[1])) {
+    extra.duasVias = true;
+    colunas = [colunas[0]];
+  }
+  // linha a linha da tabela; dentro da linha, célula por célula
+  var nLinhas = colunas.length ? colunas[0].length : 0;
+  for (var i = 0; i < nLinhas; i++) {
+    for (var j = 0; j < colunas.length; j++) {
+      var bloco = (colunas[j][i] || []).filter(function (x, n, a) { return x.trim() || (n > 0 && a[n - 1].trim()); });
+      if (bloco.length) { Array.prototype.push.apply(linhas, bloco); }
+    }
+  }
 }
 
 /** ---------------- Mapeamento (planilha) ---------------- **/

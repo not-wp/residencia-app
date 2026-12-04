@@ -384,20 +384,23 @@ const CAMPO_PACIENTE = /<<\s*(NOME|DATA|CPF|END|SEXO)\s*>>/i;
 // assinatura). Devolve { texto, tiradas }.
 function limparTextoImportado(texto, ehDocumento) {
   const tiradas = [];
+  let rotuloVia = false;
   let linhas = String(texto || '').replace(/\r\n?/g, '\n').split('\n');
   linhas = linhas.filter(l => {
     const s = l.replace(/\*\*/g, '').trim();
     if (!s) return true;
-    const assinatura = /^[_.\-–—\s]{5,}$/.test(s) || (/^(assinatura|carimbo)/i.test(s) && s.length < 60);
+    const assinatura = /^[_.\-–—\s]{5,}$/.test(s) || /^(assinatura|carimbo)(\s+(e|do|da)\s+(carimbo|assinatura|m[eé]dic[oa]|prescritor|profissional))*\s*:?[\s_.]*$/i.test(s);
     const resto = s.replace(/<<[^>]*>>/g, '').replace(/\b(paciente|nome|data|cpf|endere[çc]o|sexo)\b/gi, '').replace(/[\s:,.\-–_()|/]/g, '');
     const soPaciente = !ehDocumento && CAMPO_PACIENTE.test(s) && resto.length < 15;
-    if (assinatura || soPaciente) { tiradas.push(s); return false; }
+    const via = /^\d\s*[ªa°º.]?\s*via\b/i.test(s) && s.length < 40;
+    if (via) rotuloVia = true;
+    if (assinatura || soPaciente || via) { tiradas.push(s); return false; }
     return true;
   });
   const out = [];
   linhas.forEach(l => { if (l.trim() || (out.length && out[out.length - 1].trim())) out.push(l); });
   while (out.length && !out[out.length - 1].trim()) out.pop();
-  return { texto: out.join('\n'), tiradas };
+  return { texto: out.join('\n'), tiradas, rotuloVia };
 }
 
 // Doc deitado com o mesmo texto duas vezes = receita de duas vias lado a lado.
@@ -421,12 +424,15 @@ async function importarLote(sb, usuario, o) {
     if (it.erro || !String(it.texto || '').trim()) { avisos.push({ nome: it.nome, motivo: it.erro ? 'não abriu: ' + it.erro : 'documento vazio' }); continue; }
     const doc = it.chave ? DOC_POR_CHAVE.get(it.chave) : null;
     const limpo = limparTextoImportado(it.texto, !!doc);
-    let texto = limpo.texto, vias = 1;
-    if (it.deitado) {
+    let texto = limpo.texto, vias = 1, layout = 'lado';
+    if (it.duasVias) vias = 2;
+    else if (it.deitado) {
       const unica = detectarDuasVias(texto);
       if (unica) { texto = unica; vias = 2; }
       else avisos.push({ nome: it.nome, motivo: 'era uma folha deitada: confira o texto' });
     }
+    // modelo com "1ª via / 2ª via" escrito, mas uma via só na folha: duas folhas A4
+    if (vias === 1 && limpo.rotuloVia) { vias = 2; layout = it.deitado ? 'lado' : 'separadas'; }
     if (!texto.trim()) { avisos.push({ nome: it.nome, motivo: 'sobrou só cabeçalho: escreva a medicação' }); texto = '(escreva aqui)'; }
     const conhecidos = new Set(['NOME', 'DATA', 'CPF', 'END', 'SEXO'].concat(doc ? doc.campos : []));
     const estranhos = [...new Set((texto.match(/<<\s*([A-Z_]+)\s*>>/g) || []).map(x => x.replace(/[<>\s]/g, '')))].filter(k => !conhecidos.has(k));
@@ -434,7 +440,7 @@ async function importarLote(sb, usuario, o) {
     if (limpo.tiradas.length) avisos.push({ nome: it.nome, motivo: 'tirei linhas que a Sina já põe: ' + limpo.tiradas.slice(0, 3).join(' | ') });
     const linha = {
       nome: doc ? doc.nome : it.nome, texto: texto.slice(0, 20000), exige_cpf: !!it.exigeCPF, exige_end: !!it.exigeEnd,
-      tamanho: it.a5 ? 'A5' : 'A4', vias, vias_layout: 'lado', chave: doc ? doc.chave : null, atualizado_em: new Date().toISOString()
+      tamanho: it.a5 ? 'A5' : 'A4', vias, vias_layout: layout, chave: doc ? doc.chave : null, atualizado_em: new Date().toISOString()
     };
     const atual = doc ? docs.get(doc.chave) : porNome.get(it.nome);
     const q = atual
