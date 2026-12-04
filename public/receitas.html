@@ -767,7 +767,7 @@
 
     const PROPRIOS = new Set();       // modelos criados pelo próprio usuário (Meus modelos)
     const GRUPO = new Map();          // nome -> pasta da especialidade (ex.: "Cirurgia Geral")
-    function rotuloGrupo(n){ return GRUPO.get(n) || (PROPRIOS.has(n) ? 'Minhas receitas' : 'Planilha do Google'); }
+    function rotuloGrupo(n){ return GRUPO.get(n) || 'Minhas receitas'; }
     function ordemGrupo(n){ return GRUPO.has(n) ? 1 : (PROPRIOS.has(n) ? 0 : 2); }
     function carregarListaReceitas(){
     google.script.run
@@ -811,6 +811,18 @@
           if (d.exigeEnd) REQ_END.add(d.nome);
           const alvo = document.querySelector('.doc-req[data-doc="' + d.chave + '"]');
           if (alvo) alvo.innerHTML = seloReq(d.nome);
+          if (alvo) {
+            // do título até a linha separadora: some quando não há modelo desse documento
+            let el = alvo.parentElement;
+            while (el) {
+              el.style.display = d.temModelo === false ? 'none' : '';
+              el = el.nextElementSibling;
+              if (!el || el.classList.contains('sep') || el.querySelector('.doc-req') || (el.matches && el.matches('h3') && el.querySelector('.doc-req'))) {
+                if (el && el.classList.contains('sep')) el.style.display = d.temModelo === false ? 'none' : '';
+                break;
+              }
+            }
+          }
         });
         atualizarDadosBox();
       })

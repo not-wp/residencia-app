@@ -1,6 +1,6 @@
 // =============================================================================
 // "Meus modelos": cada pessoa cria os próprios modelos de receita, que entram na
-// lista junto com os da planilha. O PDF desses modelos é montado pela Sina.
+// lista de receitas (os seus e os das pastas). O PDF é montado pela Sina.
 // Usa google.script.run (ponte) e funções do app: mostrarModal, esconderModal,
 // toast, escapeHtml e carregarReceitas.
 // =============================================================================
@@ -18,7 +18,6 @@
         <div class="muted">Os seus modelos (selo <span class="req-badge meu">MEU</span>, só você vê) e os das pastas de especialidade, compartilhados com todos da pasta (selo verde com o nome da pasta).</div>
         <div class="mm-import" id="mmImport">
           <div class="mm-avisos" id="mmAvisos"></div>
-          <label class="ni mm-so"><input type="checkbox" id="mmSoMeus"> Usar só os meus modelos (não consultar a planilha do Google)</label>
         </div>
         <h3 style="font-size:15px;margin-top:14px">Receitas</h3>
         <div id="mmItens"><div class="list-empty">Carregando…</div></div>
@@ -26,7 +25,7 @@
           <button type="button" class="btn-inline btn-primary" id="mmNovo">+ Nova receita</button>
         </div>
         <h3 style="font-size:15px;margin-top:14px">Documentos</h3>
-        <div class="tiny">Atestado, encaminhamento e os outros. Os que não tiverem modelo aqui continuam vindo da planilha.</div>
+        <div class="tiny">Atestado, encaminhamento e os outros. Só sai o documento que tiver modelo aqui.</div>
         <div class="mm-itens" id="mmDocs"></div>
         <div id="mmPessoas"></div>
         <div class="sep"></div>
@@ -225,13 +224,6 @@
       if (ap) apagar(ap.getAttribute('data-apagar'));
       if (cr) editar(null, cr.getAttribute('data-criar'));
     }));
-    $('mmSoMeus').addEventListener('change', async () => {
-      try {
-        await chamar('salvarSoMeus', $('mmSoMeus').checked);
-        toast($('mmSoMeus').checked ? 'Agora só os seus modelos' : 'A planilha voltou para a lista');
-        if (window.carregarReceitas) window.carregarReceitas();
-      } catch (e) { toast(msgErro(e)); $('mmSoMeus').checked = !$('mmSoMeus').checked; }
-    });
   }
 
   function abrir() {
@@ -254,7 +246,6 @@
       documentos = r.documentos || [];
       pastas = r.pastas || [];
       adminSina = !!r.adminSina;
-      $('mmSoMeus').checked = !!(r.cabecalho && r.cabecalho.soMeus);
       logos[1] = (r.cabecalho && r.cabecalho.logo1) || null;
       logos[2] = (r.cabecalho && r.cabecalho.logo2) || null;
       $('mmRodape').value = (r.cabecalho && r.cabecalho.rodape) || '';
@@ -286,7 +277,7 @@
       const doMesmo = modelos.filter(x => x.chave === d.chave);
       if (!doMesmo.length) return `
         <div class="mm-item">
-          <span class="mm-nome mm-falta">${escapeHtml(d.nome)} · ${pastas.length ? 'sem modelo' : 'da planilha'}</span>
+          <span class="mm-nome mm-falta">${escapeHtml(d.nome)} · sem modelo</span>
           <button type="button" data-criar="${escapeHtml(d.chave)}">Criar</button>
         </div>`;
       return doMesmo.map(m => linhaModelo(Object.assign({}, m, { nome: d.nome }))).join('');
