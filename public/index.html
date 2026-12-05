@@ -2848,6 +2848,10 @@ input[type="password"], input[type="email"], input[type="search"], input[type="t
   border: 1px solid var(--accent-soft, #DCDFF7);
 }
 .modal-sugestao.is-hidden{ display: none; }
+
+/* ---------- botão da janelinha (Picture-in-Picture) ---------- */
+.btn-janelinha{ display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.btn-janelinha[aria-pressed="true"]{ background: var(--accent-softer); border-color: var(--accent); color: var(--accent-strong); }
 .modal-sugestao-num{
   min-width: 48px; height: 48px; padding: 0 10px; border-radius: 12px;
   display: flex; align-items: center; justify-content: center;
@@ -3342,6 +3346,10 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
                   <span id="policyEvi" class="policy-subtext">EVI médio: —</span>
                 </div>
               </div>
+              <button type="button" class="btn btn-secondary btn-small btn-janelinha is-hidden" id="btnJanelinha" onclick="SinaJanelinha.alternar()" aria-pressed="false" title="Abre uma janelinha que fica por cima das outras abas, com os temas e as questões de hoje. Dá para lançar os acertos por ela.">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg>
+                <span class="lbl">Abrir no canto</span>
+              </button>
             </div>
             <div class="table-scroll">
               <table id="filaTable" class="reviews-table">
@@ -4921,6 +4929,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
   </div>
   <button type="button" class="sina-mostrar" id="sinaMostrar" onclick="sinaAlternarVisivel(true)" hidden>✦ mostrar Sina</button>
 
+  <script src="/janelinha.js"></script>
   <script>
     // ========================================================================
     // GLOBAL STATE
@@ -5269,6 +5278,12 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
       });
     }
     aplicarCoresAreas();
+
+    // "AREA::Subárea" → { area, subarea } (igual ao parseAlvoParts do Code.gs).
+    function parseAlvoParts(alvo) {
+      const parts = String(alvo || '').split('::');
+      return { area: (parts[0] || '').trim(), subarea: (parts[1] || '').trim() };
+    }
 
     function areaVar(area) {            // variável da cor PADRÃO da área
       return AREA_VARS[areaChave(area)] || '--area-outras';
@@ -11680,6 +11695,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
     }
 
     function renderFilaRevisoes(queue) {
+      try { SinaJanelinha.atualizar(queue); } catch (e) { console.warn('Janelinha:', e); }
       const tbody = document.getElementById('filaBody');
       if (!tbody) return;
 
@@ -11940,17 +11956,18 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
       reviewModalOverlayEl.classList.add('active');
     }
 
+    const PRESETS_REMEMORACAO = {
+      bem: { total: 10, acertos: 9, dif: '2' },
+      parcial: { total: 10, acertos: 6, dif: '3' },
+      fraco: { total: 10, acertos: 2, dif: '4' }
+    };
+
     // Rememoração ativa não usa questões numéricas — mapeia a autoavaliação
     // pra valores sintéticos de total/acertos, e reaproveita o mesmo
     // caminho de submissão (submitReviewOutcome) sem duplicar lógica.
     function selecionarRememoracao(nivel) {
       if (!reviewModalTarget) return;
-      const presets = {
-        bem: { total: 10, acertos: 9, dif: '2' },
-        parcial: { total: 10, acertos: 6, dif: '3' },
-        fraco: { total: 10, acertos: 2, dif: '4' }
-      };
-      const preset = presets[nivel] || presets.parcial;
+      const preset = PRESETS_REMEMORACAO[nivel] || PRESETS_REMEMORACAO.parcial;
       const totalInput = document.getElementById('modalTotal');
       const acertosInput = document.getElementById('modalAcertos');
       const tempoInput = document.getElementById('modalTempo');
@@ -12034,22 +12051,8 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
 
       concluirAlvo(payload, {
         onSuccess: function(res) {
-          const avaliacao = res && res.avaliacao;
-          toast(avaliacao ? `Revisão registrada · ${placarTexto(avaliacao)}` : 'Revisão registrada!', 'success');
-          setReviewDoneLocal(currentReviewDate, alvo, true);
-          reviewQueue.forEach(item => {
-            if (item && item.alvo === alvo) {
-              item.__done = true;
-              item.feito = 1;
-            }
-          });
-          renderFilaRevisoes(reviewQueue);
-          updatePlannerSummaryUI();
           fecharReviewModal();
-          try { SinaMascote.aoRegistrar(payload, avaliacao); } catch (e) { console.warn('Sina:', e); }
-          verificarViradaDeSinal(alvo, tierAntes);
-          verificarRecordePessoal();
-            carregarRevisaoRelampago();
+          aposRegistrarRevisao(payload, res, tierAntes);
         },
         onError: function(error) {
           const message = typeof error === 'string'
@@ -12060,10 +12063,100 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
       });
     }
 
-    function desfazerRevisao(item) {
+    // O que acontece depois de registrar uma revisão, venha ela do modal
+    // "Concluir" ou da janelinha flutuante.
+    function aposRegistrarRevisao(payload, res, tierAntes) {
+      const alvo = payload.alvo;
+      const avaliacao = res && res.avaliacao;
+      toast(avaliacao ? `Revisão registrada · ${placarTexto(avaliacao)}` : 'Revisão registrada!', 'success');
+      setReviewDoneLocal(currentReviewDate, alvo, true);
+      reviewQueue.forEach(item => {
+        if (item && item.alvo === alvo) {
+          item.__done = true;
+          item.feito = 1;
+        }
+      });
+      renderFilaRevisoes(reviewQueue);
+      updatePlannerSummaryUI();
+      try { SinaMascote.aoRegistrar(payload, avaliacao); } catch (e) { console.warn('Sina:', e); }
+      verificarViradaDeSinal(alvo, tierAntes);
+      verificarRecordePessoal();
+      carregarRevisaoRelampago();
+    }
+
+    // Lançamento rápido pela janelinha: o mesmo pedido do modal "Concluir",
+    // com os valores que o modal usa quando a pessoa não mexe neles (tempo
+    // estimado da fila, dificuldade 3, sem pegadinhas nem observação).
+    // aoTerminar(ok, mensagem) recebe o placar quando dá certo.
+    function registrarRevisaoRapida(item, dados, aoTerminar) {
+      const fim = typeof aoTerminar === 'function' ? aoTerminar : function() {};
+      if (!item || !item.alvo) { fim(false, 'Tema inválido.'); return; }
+      const d = dados || {};
+      const ehRemem = item.tipo === 'rememoracao_ativa';
+      const estMin = Number(item.tempoEstMin);
+      const tempoEst = (item.tempoEstMin !== undefined && item.tempoEstMin !== null && isFinite(estMin))
+        ? Math.max(1, Math.round(estMin * 60)) : 0;
+      let total, acertos, difPercebida, tempoSeg;
+      if (ehRemem) {
+        const preset = PRESETS_REMEMORACAO[d.nivel] || PRESETS_REMEMORACAO.parcial;
+        total = preset.total;
+        acertos = preset.acertos;
+        difPercebida = parseInt(preset.dif, 10);
+        tempoSeg = tempoEst || 300;
+      } else {
+        total = parseInt(d.total, 10);
+        acertos = parseInt(d.acertos, 10);
+        difPercebida = 3;
+        tempoSeg = tempoEst;
+        if (!isFinite(total) || total <= 0) { fim(false, 'Informe quantas questões você fez.'); return; }
+        if (!isFinite(acertos) || acertos < 0 || acertos > total) { fim(false, 'Quantidade de acertos inválida.'); return; }
+      }
+      let area = item.area;
+      let subarea = item.subarea;
+      if (!area || !subarea) {
+        const parts = parseAlvoParts(item.alvo);
+        if (!area) area = parts.area;
+        if (!subarea) subarea = parts.subarea;
+      }
+      const payload = {
+        alvo: item.alvo,
+        total,
+        acertos,
+        tempoSeg,
+        difPercebida,
+        flags: '',
+        obs: '',
+        area,
+        subarea,
+        tipo: ehRemem ? 'rememoracao_ativa' : 'questoes'
+      };
+      const tierAntes = item.attentionTier;
+      concluirAlvo(payload, {
+        skipOverlay: true,
+        onSuccess: function(res) {
+          // Se o modal estava aberto no mesmo tema, fecha para não lançar duas vezes.
+          if (reviewModalTarget && reviewModalTarget.alvo === item.alvo) fecharReviewModal();
+          aposRegistrarRevisao(payload, res, tierAntes);
+          const avaliacao = res && res.avaliacao;
+          fim(true, avaliacao ? placarTexto(avaliacao) : '');
+        },
+        onError: function(error) {
+          const message = typeof error === 'string'
+            ? error
+            : (error && error.message ? error.message : 'erro desconhecido');
+          toast('Erro ao registrar revisão: ' + message, 'error');
+          fim(false, message);
+        }
+      });
+    }
+
+    // aoTerminar(ok, mensagem) é opcional (usado pela janelinha, sem a tela de carregando).
+    function desfazerRevisao(item, aoTerminar) {
       const alvo = typeof item === 'string' ? item : (item ? item.alvo : '');
       if (!alvo) return;
+      const fim = typeof aoTerminar === 'function' ? aoTerminar : null;
       concluirAlvo({ alvo, undo: true }, {
+        skipOverlay: !!fim,
         onSuccess: function() {
           setReviewDoneLocal(currentReviewDate, alvo, false);
           reviewQueue.forEach(entry => {
@@ -12075,12 +12168,14 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
           renderFilaRevisoes(reviewQueue);
           updatePlannerSummaryUI();
           toast(`Revisão de ${alvo} marcada como pendente.`, 'info');
+          if (fim) fim(true, '');
         },
         onError: function(error) {
           const message = typeof error === 'string'
             ? error
             : (error && error.message ? error.message : 'desconhecido');
           toast('Erro ao desfazer: ' + message, 'error');
+          if (fim) fim(false, message);
         }
       });
     }
