@@ -2873,7 +2873,7 @@ function apiGetDashboardAnalytics(params) {
     // ---- painel de atenção --------------------------------------------------
     const atencao = dominio
       .filter(item => item.tier === 'red' || item.tier === 'yellow')
-      .sort((a, b) => (b.z || 0) - (a.z || 0))
+      .sort((a, b) => (b.residual || 0) - (a.residual || 0))
       .slice(0, 12);
 
     // ---- tendência: em alta / em queda (janela recente vs vida) -------------
@@ -3758,89 +3758,110 @@ function applySuccessFloor(S_pred, S_anterior, acertouPredominante) {
 // Declaradas com `var` (e não `const`) de propósito: os arquivos .gs do projeto
 // dividem um escopo global único, e um `const` repetido em outro arquivo é erro
 // fatal de carregamento. Com `var`, uma eventual colisão não derruba o projeto.
-var ATTENTION_MIN_ALVO_SAMPLES = 3;   // mínimo de revisões do próprio alvo pra confiar no residual dele
-var ATTENTION_MIN_AREA_SAMPLES = 5;   // mínimo de alvos com dado na área pra ter um z-score confiável
-var ATTENTION_YELLOW_Z = 1;
-var ATTENTION_RED_Z = 2;
-var ATTENTION_SHRINKAGE_C = 2;        // encolhe o desvio de alvos com poucas amostras (evita falso alarme)
-var ATTENTION_YELLOW_MULT = 1.3;
+//
+// Regra (dez/2026). A versão anterior tinha dois defeitos que faziam o sinal
+// ficar preso e não servir para nada:
+//   1. o resíduo era a média de TODA a vida do alvo, então um começo ruim
+//      mantinha o tema marcado para sempre, mesmo acertando depois;
+//   2. o alvo era comparado com os vizinhos da área (z-score), então um tema
+//      que acertava ACIMA do previsto podia ser marcado só porque os vizinhos
+//      iam ainda melhor — e nenhuma melhora própria tirava ele de lá.
+// Agora o sinal olha só o desempenho recente do próprio alvo contra a
+// previsão do modelo para ele, e sai assim que a última revisão bate a
+// previsão. As questões extras somam por cima da meta diária.
+var ATTENTION_MIN_ALVO_SAMPLES = 3;   // mínimo de revisões do próprio alvo pra confiar no sinal
+var ATTENTION_JANELA = 4;             // só as últimas N revisões contam
+var ATTENTION_DECAIMENTO = 0.6;       // peso da revisão k (0 = mais recente) = 0,6^k
+var ATTENTION_YELLOW_RESIDUAL = 0.10; // 10 pp abaixo do previsto, em média recente
+var ATTENTION_RED_RESIDUAL = 0.20;    // 20 pp abaixo do previsto, em média recente
+var ATTENTION_YELLOW_MULT = 1.3;      // sobe na ordem da fila (não mexe na divisão das questões)
 var ATTENTION_RED_MULT = 1.8;
-var ATTENTION_MIN_QUESTOES_YELLOW = 3;
-var ATTENTION_MIN_QUESTOES_RED = 5;
+var ATTENTION_EXTRA_YELLOW = 3;       // questões extras, por cima da meta diária
+var ATTENTION_EXTRA_RED = 5;
 
 /**
- * Residual de uma revisão = o quanto o desempenho observado ficou PIOR do
- * que o previsto (p_prev). Positivo = surpresa negativa (foi pior que o
- * esperado); negativo = foi melhor que o esperado. Usa p_prev quando
- * disponível (já é a probabilidade prevista de acerto pro intervalo usado);
- * sem p_prev, cai pra metaUsada como aproximação.
+ * Resíduo de uma revisão = o quanto o desempenho observado ficou PIOR do
+ * que o previsto (p_prev). Positivo = foi pior que o esperado; negativo =
+ * melhor. Sem p_prev, usa metaUsada como aproximação.
+ *
+ * Por alvo, guarda a média ponderada das últimas ATTENTION_JANELA revisões
+ * (mais recente pesa mais) e o resíduo da última. `areaStats` continua sendo
+ * calculado só para informação (z na tela), não decide o sinal.
  */
 function computeResidualStats(revisaoLogRows) {
-  const perAlvo = {}; // alvo -> {sum, n}
-  const porArea = {}; // area -> [médias de residual por alvo]
-
-  (revisaoLogRows || []).forEach(row => {
+  var porAlvoLista = {};
+  (revisaoLogRows || []).forEach(function (row, idx) {
     if (!row || !row.alvo || ehRememoracaoRow(row)) return;   // placar sintético não é resíduo
-    const total = Math.max(1, parseFloat(row.total) || 1);
-    const acertos = clamp(parseFloat(row.acertos) || 0, 0, total);
-    const observado = acertos / total;
-
-    const pPrevRaw = parseFloat(row.p_prev);
-    const meta = clamp(parseFloat(row.metaUsada) || 0.75, 0.01, 0.99);
-    const previsto = isFinite(pPrevRaw) && pPrevRaw > 0 && pPrevRaw < 1 ? pPrevRaw : meta;
-
-    const residual = previsto - observado; // > 0 = foi pior do que o previsto
-    if (!perAlvo[row.alvo]) perAlvo[row.alvo] = { sum: 0, n: 0 };
-    perAlvo[row.alvo].sum += residual;
-    perAlvo[row.alvo].n += 1;
+    var total = Math.max(1, parseFloat(row.total) || 1);
+    var acertos = clamp(parseFloat(row.acertos) || 0, 0, total);
+    var observado = acertos / total;
+    var pPrevRaw = parseFloat(row.p_prev);
+    var meta = clamp(parseFloat(row.metaUsada) || 0.75, 0.01, 0.99);
+    var previsto = isFinite(pPrevRaw) && pPrevRaw > 0 && pPrevRaw < 1 ? pPrevRaw : meta;
+    var d = parseSheetDate(row.data) || parseIsoDateToLocal(row.data);
+    var alvo = String(row.alvo).trim();
+    if (!porAlvoLista[alvo]) porAlvoLista[alvo] = [];
+    porAlvoLista[alvo].push({ t: d ? d.getTime() : 0, idx: idx, residual: previsto - observado });
   });
 
-  const perAlvoAvg = {};
-  Object.keys(perAlvo).forEach(alvo => {
-    const { sum, n } = perAlvo[alvo];
-    perAlvoAvg[alvo] = { avg: sum / n, n };
-    const area = parseAlvoParts(alvo).area || '—';
+  var perAlvoAvg = {};
+  var porArea = {};
+  Object.keys(porAlvoLista).forEach(function (alvo) {
+    var lista = porAlvoLista[alvo].sort(function (a, b) { return (a.t - b.t) || (a.idx - b.idx); });
+    var recentes = lista.slice(-ATTENTION_JANELA).reverse(); // [mais recente, ...]
+    var soma = 0, pesos = 0;
+    recentes.forEach(function (r, k) {
+      var w = Math.pow(ATTENTION_DECAIMENTO, k);
+      soma += w * r.residual;
+      pesos += w;
+    });
+    var avg = pesos > 0 ? soma / pesos : 0;
+    perAlvoAvg[alvo] = { avg: avg, n: lista.length, ultimo: recentes.length ? recentes[0].residual : null };
+    var area = parseAlvoParts(alvo).area || '—';
     if (!porArea[area]) porArea[area] = [];
-    porArea[area].push(perAlvoAvg[alvo].avg);
+    porArea[area].push(avg);
   });
 
-  const areaStats = {};
-  Object.keys(porArea).forEach(area => {
-    const valores = porArea[area];
-    const n = valores.length;
-    const mean = valores.reduce((s, v) => s + v, 0) / Math.max(1, n);
-    const variance = valores.reduce((s, v) => s + Math.pow(v - mean, 2), 0) / Math.max(1, n);
-    areaStats[area] = { mean, std: Math.sqrt(variance), n };
+  var areaStats = {};
+  Object.keys(porArea).forEach(function (area) {
+    var valores = porArea[area];
+    var n = valores.length;
+    var mean = valores.reduce(function (s, v) { return s + v; }, 0) / Math.max(1, n);
+    var variance = valores.reduce(function (s, v) { return s + Math.pow(v - mean, 2); }, 0) / Math.max(1, n);
+    areaStats[area] = { mean: mean, std: Math.sqrt(variance), n: n };
   });
 
-  return { perAlvo: perAlvoAvg, areaStats };
+  return { perAlvo: perAlvoAvg, areaStats: areaStats };
 }
 
 /**
- * Classifica um alvo em none/green/yellow/red comparando o residual médio
- * dele com a distribuição de residuais da própria área (z-score), com
- * encolhimento pra não disparar alarme falso com poucas amostras.
+ * Classifica um alvo em none/green/yellow/red:
+ *   - none: menos de ATTENTION_MIN_ALVO_SAMPLES revisões;
+ *   - green: a última revisão bateu (ou passou) a previsão, ou a média
+ *     recente ficou a menos de 10 pp abaixo do previsto;
+ *   - yellow: média recente ≥ 10 pp abaixo do previsto;
+ *   - red: média recente ≥ 20 pp abaixo do previsto.
+ * `z` (resíduo recente contra a área) volta só como informação.
  */
 function computeAttentionTier(alvo, residualStats) {
-  const alvoInfo = residualStats.perAlvo[alvo];
+  var alvoInfo = residualStats.perAlvo[alvo];
   if (!alvoInfo || alvoInfo.n < ATTENTION_MIN_ALVO_SAMPLES) {
-    return { tier: 'none', z: null };
+    return { tier: 'none', z: null, residual: alvoInfo ? alvoInfo.avg : null };
   }
-  const area = parseAlvoParts(alvo).area || '—';
-  const areaInfo = residualStats.areaStats[area];
-  if (!areaInfo || areaInfo.n < ATTENTION_MIN_AREA_SAMPLES) {
-    return { tier: 'none', z: null };
+  var z = null;
+  var area = parseAlvoParts(alvo).area || '—';
+  var areaInfo = residualStats.areaStats[area];
+  if (areaInfo && areaInfo.n >= 3) {
+    z = (alvoInfo.avg - areaInfo.mean) / Math.max(0.03, areaInfo.std);
   }
 
-  const shrunkStd = (areaInfo.std * areaInfo.n + ATTENTION_SHRINKAGE_C * 0.15) / (areaInfo.n + ATTENTION_SHRINKAGE_C);
-  const std = Math.max(0.03, shrunkStd);
-  const z = (alvoInfo.avg - areaInfo.mean) / std;
-
-  let tier = 'green';
-  if (z >= ATTENTION_RED_Z) tier = 'red';
-  else if (z >= ATTENTION_YELLOW_Z) tier = 'yellow';
-
-  return { tier, z };
+  var tier = 'green';
+  var melhorou = alvoInfo.ultimo !== null && alvoInfo.ultimo <= 0;
+  if (!melhorou) {
+    if (alvoInfo.avg >= ATTENTION_RED_RESIDUAL) tier = 'red';
+    else if (alvoInfo.avg >= ATTENTION_YELLOW_RESIDUAL) tier = 'yellow';
+  }
+  return { tier: tier, z: z, residual: alvoInfo.avg };
 }
 
 function clamp(value, min, max) {
@@ -5084,13 +5105,16 @@ function apiMakeReviewToday(payload) {
     // Distribui a meta diária de questões de forma ponderada pela prioridade de cada alvo pendente.
     // Rememoração ativa não usa questões, então não entra na divisão.
     const pendingItems = dueItems.filter(item => !asBoolean(item.feito) && item.tipo !== 'rememoracao_ativa');
+    // Divide pela prioridade BASE: o multiplicador de atenção só muda a ordem
+    // da fila. O reforço de um tema sinalizado vem das questões extras, que
+    // somam por cima da meta (não tiram questões dos outros temas).
     const totalPriority = pendingItems.reduce((sum, item) => {
-      const pri = Number(item.prioridade);
+      const pri = Number(item.prioridadeBase);
       return sum + (isFinite(pri) && pri > 0 ? pri : 0);
     }, 0);
     let remainingQuestions = dailyQuestions;
     pendingItems.forEach(item => {
-      const pri = Number(item.prioridade);
+      const pri = Number(item.prioridadeBase);
       const weight = totalPriority > 0 ? ((isFinite(pri) && pri > 0 ? pri : 0) / totalPriority) : 0;
       const rawQuestions = totalPriority > 0
         ? (dailyQuestions * weight)
@@ -5115,18 +5139,16 @@ function apiMakeReviewToday(payload) {
         item.questoesSugeridas = 0;
       }
       delete item.__fraction;
-      // Piso mínimo de questões extras pra alvos sinalizados — isso é o que
-      // o badge de atenção promete ("prioridade e questões extras
-      // aplicadas"): mesmo que a distribuição proporcional tivesse dado
-      // pouco ou nada pra esse alvo, ele ainda ganha reforço mínimo.
+      // Questões extras pra alvos sinalizados, FORA da divisão da meta diária:
+      // é o que o badge de atenção promete. Saem sozinhas quando o sinal
+      // normaliza (ver computeAttentionTier).
+      item.questoesExtras = 0;
       if (item.tipo === 'rememoracao_ativa') {
         item.questoesSugeridas = 0;
       } else if (!asBoolean(item.feito)) {
-        if (item.attentionTier === 'red') {
-          item.questoesSugeridas = Math.max(item.questoesSugeridas, ATTENTION_MIN_QUESTOES_RED);
-        } else if (item.attentionTier === 'yellow') {
-          item.questoesSugeridas = Math.max(item.questoesSugeridas, ATTENTION_MIN_QUESTOES_YELLOW);
-        }
+        if (item.attentionTier === 'red') item.questoesExtras = ATTENTION_EXTRA_RED;
+        else if (item.attentionTier === 'yellow') item.questoesExtras = ATTENTION_EXTRA_YELLOW;
+        item.questoesSugeridas += item.questoesExtras;
       }
     });
 
@@ -5172,6 +5194,7 @@ function apiMakeReviewToday(payload) {
       feito: item.feito,
       proximaRevisao: item.proximaRevisaoStr,
       questoesSugeridas: item.questoesSugeridas || 0,
+      questoesExtras: item.questoesExtras || 0,
       tipo: item.tipo,
       isPrimeiraRevisao: item.isPrimeiraRevisao
     }));

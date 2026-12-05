@@ -2320,6 +2320,7 @@ tr.queue-row td:first-child{
   font-weight: 800; color: var(--ink);
 }
 .q-questoes small{ font-weight: 600; color: var(--ink-faint); font-size: 0.72rem; }
+.q-extras{ display: block; font-size: 0.72rem; font-weight: 700; color: var(--rust-strong); }
 
 tr.queue-row.done td{ background: var(--success-soft) !important; opacity: 1; }
 tr.queue-row.done .q-sub{ text-decoration: line-through; text-decoration-color: var(--success); color: var(--ink-soft); }
@@ -3692,7 +3693,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
           <div class="section-head">
             <div>
               <h2>Alvos em atenção</h2>
-              <p class="helper-text">Subáreas que ficam abaixo do previsto com mais frequência que as demais da mesma área.</p>
+              <p class="helper-text">Temas que ficaram abaixo do acerto previsto nas últimas revisões. Eles ganham questões extras e saem daqui quando uma revisão bater a previsão.</p>
             </div>
           </div>
           <div id="atencaoList" class="attention-list"><p class="chart-empty">—</p></div>
@@ -8516,7 +8517,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
       const container = document.getElementById('atencaoList');
       if (!container) return;
       if (!atencao.length) {
-        container.innerHTML = '<p class="chart-empty">Nenhuma subárea destoando da própria área agora. Os badges 🟡/🔴 aparecem na Sessão de Hoje quando isso mudar.</p>';
+        container.innerHTML = '<p class="chart-empty">Nenhum tema abaixo do acerto previsto nas últimas revisões. Quando algum ficar, ele aparece aqui e ganha questões extras na Sessão de Hoje.</p>';
         return;
       }
       container.innerHTML = atencao.map(item => `
@@ -11891,9 +11892,9 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
         const badges = [];
         if (isHidden) badges.push('<span class="q-badge frozen">Congelado</span>');
         if (item.attentionTier === 'red') {
-          badges.push('<span class="q-badge tier-red" title="Rendimento recente bem abaixo do esperado pra essa área — prioridade máxima e questões extras aplicadas.">🔴 Prioridade alta</span>');
+          badges.push('<span class="q-badge tier-red" title="Nas últimas revisões você ficou bem abaixo do acerto previsto pra esse tema (20 pp ou mais). Ganha 5 questões extras por cima da meta do dia e sobe na fila. O sinal sai quando uma revisão bater a previsão.">🔴 Prioridade alta</span>');
         } else if (item.attentionTier === 'yellow') {
-          badges.push('<span class="q-badge tier-yellow" title="Rendimento recente abaixo do esperado pra essa área — prioridade e questões extras aplicadas.">🟡 Atenção</span>');
+          badges.push('<span class="q-badge tier-yellow" title="Nas últimas revisões você ficou abaixo do acerto previsto pra esse tema (10 pp ou mais). Ganha 3 questões extras por cima da meta do dia e sobe na fila. O sinal sai quando uma revisão bater a previsão.">🟡 Atenção</span>');
         }
         if (isRememoracaoItem) {
           badges.push('<span class="q-badge remem" title="Primeira revisão deste conteúdo — rememoração ativa, sem questões.">📝 Rememoração</span>');
@@ -11968,9 +11969,11 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
           const qVal = item.questoesSugeridas !== undefined && item.questoesSugeridas !== null
             ? Number(item.questoesSugeridas)
             : NaN;
+          const extrasVal = item.__done ? 0 : Math.max(0, Math.round(Number(item.questoesExtras) || 0));
           questoesCell.innerHTML = isFinite(qVal)
-            ? `<span class="q-questoes">${Math.max(0, Math.round(qVal))}<small>questões</small></span>${tempoTxt}`
+            ? `<span class="q-questoes">${Math.max(0, Math.round(qVal))}<small>questões</small></span>${extrasVal > 0 ? `<span class="q-extras">+${extrasVal} extras</span>` : ''}${tempoTxt}`
             : '—';
+          if (extrasVal > 0) questoesCell.title = `Inclui ${extrasVal} questões extras de reforço, fora da divisão da meta diária.`;
         }
 
         // ---- 6. Ações ----
