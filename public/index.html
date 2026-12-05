@@ -5441,7 +5441,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
     if (btnRevisoesGerar) {
       btnRevisoesGerar.addEventListener('click', function() {
         if (temFilaDeHoje()) {
-          const ok = window.confirm('Refazer a lista de hoje?\n\nA lista atual sai da tela e a Sina divide as questões de novo entre os temas que ainda faltam. O que você já lançou continua salvo no seu histórico.');
+          const ok = window.confirm('Refazer a lista de hoje?\n\nA lista atual sai da tela e a Sina divide de novo, entre os temas que ainda faltam, só as questões que faltam para a meta de hoje. O que você já lançou continua salvo no seu histórico.');
           if (!ok) return;
           gerarFilaHoje({ reset: true });
           return;
@@ -9701,7 +9701,12 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
           if (count === 0) {
             toast('✓ Nenhuma revisão vencida hoje. Próximas revisões em breve!', 'success');
           } else {
-            toast(`✓ ${count} revisão(ões) encontrada(s)`, 'success');
+            const feitasHoje = Number(result.questoesFeitasHoje) || 0;
+            if (feitasHoje > 0 && isFinite(Number(result.metaRestante))) {
+              toast(`✓ Meta de ${result.dailyQuestions}: você já fez ${feitasHoje} questões de revisão hoje, então a lista divide as ${result.metaRestante} que faltam.`, 'success');
+            } else {
+              toast(`✓ ${count} revisão(ões) encontrada(s)`, 'success');
+            }
           }
         }
       }, function(error) {
