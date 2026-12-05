@@ -1,7 +1,8 @@
 /* Janelinha da sessão de hoje.
  *
  * Abre uma mini janela que fica por cima das outras abas e programas
- * (Document Picture-in-Picture, Chrome/Edge no computador) com a fila de hoje:
+ * (Document Picture-in-Picture, Chrome/Edge no computador), pequena, com um
+ * tema da fila de hoje por vez (setas ou ← → para passar):
  * tema, área e número de questões. Dá para lançar os acertos de cada tema ali
  * mesmo; o lançamento passa pelo mesmo caminho do modal "Concluir"
  * (registrarRevisaoRapida → apiApplyReviewDone) e a fila da página principal
@@ -25,10 +26,10 @@
 
   var win = null;          // a janelinha aberta (ou null)
   var fila = [];
-  var aberto = null;       // alvo com o formulário de acertos aberto
+  var atual = null;        // alvo do tema que está no cartão
+  var msg = null;          // última confirmação mostrada
   var salvando = {};       // alvo -> true enquanto grava
   var erros = {};          // alvo -> mensagem
-  var avisoTimer = null;
   var observador = null;
 
   // Variáveis de tema copiadas da página principal (claro/escuro e cores das áreas).
@@ -43,62 +44,49 @@
 
   var CSS = [
     '*{box-sizing:border-box}',
-    'html,body{margin:0;height:100%}',
+    'html,body{margin:0;height:100%;overflow:hidden}',
     'body{font-family:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;font-weight:500;',
-    '  background:var(--paper);color:var(--ink);font-size:14px;line-height:1.4;display:flex;flex-direction:column;',
-    '  -webkit-font-smoothing:antialiased}',
+    '  background:var(--surface);color:var(--ink);font-size:13px;line-height:1.3;display:flex;flex-direction:column;',
+    '  -webkit-font-smoothing:antialiased;user-select:none}',
     'button,input{font:inherit;color:inherit}',
-    '.topo{display:flex;align-items:center;gap:10px;padding:12px 14px 10px;background:var(--surface);border-bottom:1px solid var(--line)}',
-    '.marca{flex:0 0 auto;width:30px;height:30px;border-radius:9px;background:var(--accent-gradient);color:#fff;',
-    '  display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;letter-spacing:-.03em}',
-    '.marca i{display:inline-block;width:5px;height:5px;border-radius:50%;background:#fff;margin:9px 0 0 1px}',
-    '.topo-txt{min-width:0;flex:1}',
-    '.topo-txt strong{display:block;font-weight:800;font-size:15px;letter-spacing:-.02em}',
-    '.topo-txt span{display:block;font-size:12px;color:var(--ink-soft)}',
-    '.barra{height:4px;background:var(--line);}',
-    '.barra i{display:block;height:100%;width:0;background:var(--accent-gradient);transition:width .4s ease}',
-    '.lista{list-style:none;margin:0;padding:8px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:6px}',
-    '.item{flex:0 0 auto;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;',
-    '  border-left:4px solid var(--area,var(--area-outras))}',
-    '.item.aberto{border-color:var(--accent);border-left-color:var(--area,var(--area-outras));box-shadow:0 4px 14px rgba(79,70,229,.14)}',
-    '.linha{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px 9px 11px;cursor:pointer}',
-    '.linha:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:10px}',
-    '.nome{flex:1;min-width:0}',
-    '.nome strong{display:block;font-weight:700;font-size:13.5px;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-    '.nome small{display:block;font-size:11.5px;color:var(--ink-faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-    '.num{flex:0 0 auto;text-align:right;line-height:1.05}',
-    '.num b{display:block;font-weight:800;font-size:19px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}',
-    '.num small{font-size:10.5px;color:var(--ink-faint)}',
-    '.num.remem b{font-size:15px}',
-    '.item.feito{background:var(--surface-alt);opacity:.78}',
-    '.item.feito .nome strong{text-decoration:line-through;text-decoration-color:var(--ink-faint)}',
-    '.check{flex:0 0 auto;width:22px;height:22px;border-radius:50%;background:var(--success);color:#fff;',
-    '  display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800}',
-    '.item.congelado{opacity:.55}',
-    '.item.congelado .linha{cursor:default}',
-    '.form{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:0 10px 10px 11px}',
-    '.form label{font-size:12px;font-weight:700;color:var(--ink-soft)}',
-    '.form input{width:56px;padding:7px 8px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);',
-    '  font-weight:700;font-size:15px;text-align:center;font-variant-numeric:tabular-nums}',
-    '.form input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}',
-    '.form .de{font-size:12px;color:var(--ink-faint)}',
-    '.btn{border:0;border-radius:10px;padding:8px 12px;font-weight:800;font-size:13px;cursor:pointer}',
+    '.cartao{flex:1;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:8px 8px 6px;min-height:0}',
+    '.topo{display:flex;align-items:center;gap:6px}',
+    '.seta{flex:0 0 auto;width:30px;height:30px;border-radius:9px;border:1px solid var(--line-strong);background:var(--surface);',
+    '  display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--ink-soft);padding:0}',
+    '.seta:hover:not(:disabled){border-color:var(--accent);color:var(--accent-strong);background:var(--accent-softer)}',
+    '.seta:disabled{opacity:.35;cursor:default}',
+    '.tema{flex:1;min-width:0;display:flex;gap:7px;align-items:stretch}',
+    '.tema .cor{flex:0 0 4px;border-radius:4px;background:var(--area,var(--area-outras))}',
+    '.tema .txt{min-width:0;flex:1}',
+    '.tema strong{display:block;font-weight:800;font-size:14px;letter-spacing:-.015em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.tema small{display:block;font-size:11.5px;color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.tema small b{color:var(--ink);font-weight:800}',
+    '.tema small .ex{color:var(--rust-strong);font-weight:700}',
+    '.feito .tema strong{text-decoration:line-through;text-decoration-color:var(--ink-faint);color:var(--ink-soft)}',
+    '.acao{display:flex;align-items:center;gap:5px;min-height:32px}',
+    '.acao label{font-size:11.5px;font-weight:700;color:var(--ink-soft)}',
+    '.acao input{width:46px;padding:5px 4px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);',
+    '  font-weight:800;font-size:14px;text-align:center;font-variant-numeric:tabular-nums;user-select:text;-moz-appearance:textfield}',
+    '.acao input::-webkit-inner-spin-button,.acao input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}',
+    '.acao input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}',
+    '.acao .de{font-size:11.5px;color:var(--ink-faint)}',
+    '.btn{border:0;border-radius:9px;padding:6px 11px;font-weight:800;font-size:12.5px;cursor:pointer;white-space:nowrap}',
     '.btn:disabled{opacity:.6;cursor:wait}',
-    '.btn-pri{background:var(--accent-gradient);color:#fff;margin-left:auto;box-shadow:0 6px 16px rgba(79,70,229,.25)}',
-    '.btn-sec{background:var(--surface);border:1px solid var(--line-strong);color:var(--ink)}',
-    '.btn-sec:hover{border-color:var(--accent);color:var(--accent-strong)}',
-    '.btn-link{background:none;border:0;padding:4px 6px;font-size:11.5px;font-weight:700;color:var(--ink-faint);cursor:pointer}',
+    '.btn-pri{background:var(--accent-gradient);color:#fff;margin-left:auto}',
+    '.btn-sec{background:var(--surface);border:1px solid var(--line-strong);color:var(--ink);flex:1;padding:6px 4px;font-size:11.5px}',
+    '.btn-sec:hover:not(:disabled){border-color:var(--accent);color:var(--accent-strong)}',
+    '.ok{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--success)}',
+    '.ok i{font-style:normal;width:20px;height:20px;border-radius:50%;background:var(--success);color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px}',
+    '.btn-link{background:none;border:0;padding:4px 6px;margin-left:auto;font-size:11.5px;font-weight:700;color:var(--ink-faint);cursor:pointer}',
     '.btn-link:hover{color:var(--accent)}',
-    '.remem-btns{display:flex;gap:6px;width:100%}',
-    '.remem-btns .btn{flex:1;padding:8px 4px;font-size:12px}',
-    '.erro{width:100%;font-size:11.5px;font-weight:700;color:var(--danger)}',
-    '.vazio{margin:auto;padding:24px 20px;text-align:center;color:var(--ink-soft);font-size:13px}',
-    '.vazio strong{display:block;color:var(--ink);font-size:15px;margin-bottom:4px}',
-    '.aviso{margin:0 8px 8px;padding:8px 10px;border-radius:10px;background:var(--success-soft);color:var(--success);',
-    '  font-size:12px;font-weight:700;display:none}',
-    '.aviso.on{display:block}',
-    '.aviso.ruim{background:var(--danger-soft);color:var(--danger)}',
-    '.rodape{padding:6px 12px 9px;font-size:11px;color:var(--ink-faint);text-align:center}'
+    '.msg{font-size:11px;font-weight:700;color:var(--ink-faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.msg.erro{color:var(--danger)}',
+    '.msg.bom{color:var(--success)}',
+    '.pe{display:flex;align-items:center;gap:7px;padding:0 9px 7px}',
+    '.pe .barra{flex:1;height:4px;border-radius:4px;background:var(--line);overflow:hidden}',
+    '.pe .barra i{display:block;height:100%;background:var(--accent-gradient);transition:width .4s ease}',
+    '.pe span{font-size:10.5px;font-weight:700;color:var(--ink-faint);font-variant-numeric:tabular-nums;white-space:nowrap}',
+    '.vazio{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;padding:10px 14px;font-size:12.5px;color:var(--ink-soft)}'
   ].join('\n');
 
   function esc(s) {
@@ -161,206 +149,189 @@
     var style = d.createElement('style');
     style.textContent = CSS;
     d.head.appendChild(style);
-    d.body.innerHTML =
-      '<header class="topo"><span class="marca">S<i></i></span>' +
-      '<div class="topo-txt"><strong>Sessão de hoje</strong><span id="resumo">—</span></div></header>' +
-      '<div class="barra"><i id="barra"></i></div>' +
-      '<ul class="lista" id="lista"></ul>' +
-      '<div class="aviso" id="aviso" role="status"></div>' +
-      '<div class="rodape">Fica por cima das outras abas. Fechar não apaga nada.</div>';
+    d.body.innerHTML = '<div id="raiz" style="display:contents"></div>';
     d.body.addEventListener('click', aoClicar);
     d.body.addEventListener('keydown', aoTeclar);
     sincronizarTema();
   }
 
+  // ---------- navegação ----------
+  // A janelinha mostra um tema por vez (o "atual") e as setas passam.
+  function navegaveis() {
+    return fila.filter(function (i) { return i && !i.hidden; });
+  }
+
+  function indiceAtual(lista) {
+    if (!lista.length) return -1;
+    if (atual) {
+      for (var i = 0; i < lista.length; i++) if (lista[i].alvo === atual) return i;
+    }
+    // Sem escolha (ou o tema saiu da fila): primeiro que falta fazer.
+    for (var j = 0; j < lista.length; j++) if (!lista[j].__done) return j;
+    return 0;
+  }
+
+  function irPara(passo) {
+    var lista = navegaveis();
+    var i = indiceAtual(lista);
+    if (i < 0) return;
+    var n = Math.max(0, Math.min(lista.length - 1, i + passo));
+    atual = lista[n].alvo;
+    msg = null;
+    render(true);
+  }
+
+  // Depois de lançar: o próximo que ainda falta (para a frente, depois do começo).
+  function proximoPendente(alvo) {
+    var lista = navegaveis();
+    var i = -1;
+    for (var k = 0; k < lista.length; k++) if (lista[k].alvo === alvo) i = k;
+    for (var a = 1; a <= lista.length; a++) {
+      var it = lista[(i + a + lista.length) % lista.length];
+      if (it && !it.__done) return it.alvo;
+    }
+    return alvo;
+  }
+
   // ---------- desenhar ----------
-  function render() {
+  function render(focar) {
     if (!win || win.closed) return;
     var d = win.document;
-    var lista = d.getElementById('lista');
-    if (!lista) return;
+    var raiz = d.getElementById('raiz');
+    if (!raiz) return;
 
     // Guarda o que estava sendo digitado (a fila pode mudar enquanto a pessoa digita).
-    var rascunho = null;
     var focado = d.activeElement && d.activeElement.getAttribute && d.activeElement.getAttribute('data-campo');
-    var formAtual = lista.querySelector('.item.aberto');
-    if (formAtual) {
-      var a = formAtual.querySelector('[data-campo="acertos"]');
-      var t = formAtual.querySelector('[data-campo="total"]');
-      rascunho = { alvo: formAtual.getAttribute('data-alvo'), acertos: a ? a.value : '', total: t ? t.value : '' };
+    var rascunho = null;
+    var cartaoAntes = raiz.querySelector('.cartao');
+    if (cartaoAntes) {
+      var a0 = cartaoAntes.querySelector('[data-campo="acertos"]');
+      var t0 = cartaoAntes.querySelector('[data-campo="total"]');
+      rascunho = { alvo: cartaoAntes.getAttribute('data-alvo'), acertos: a0 ? a0.value : '', total: t0 ? t0.value : '' };
     }
 
-    var itens = fila.filter(Boolean);
-    var ativos = itens.filter(function (i) { return !i.hidden; });
-    var feitos = ativos.filter(function (i) { return i.__done; }).length;
-    var qRestantes = ativos.reduce(function (s, i) {
-      var q = questoes(i);
-      return s + (!i.__done && !ehRemem(i) && isFinite(q) ? q : 0);
-    }, 0);
-
-    var resumo = d.getElementById('resumo');
-    if (resumo) {
-      if (!ativos.length) resumo.textContent = 'sem fila gerada';
-      else if (feitos === ativos.length) resumo.textContent = 'Tudo revisado por hoje! 🎉';
-      else resumo.textContent = feitos + ' de ' + ativos.length + ' temas · ' + qRestantes + ' ' +
-        (qRestantes === 1 ? 'questão' : 'questões') + ' a fazer';
-    }
-    var barra = d.getElementById('barra');
-    if (barra) barra.style.width = (ativos.length ? Math.round(100 * feitos / ativos.length) : 0) + '%';
-
-    if (aberto) {
-      var it = acharItem(aberto);
-      if (!it || it.__done || it.hidden) aberto = null;
-    }
-
-    if (!itens.length) {
-      lista.innerHTML = '<li class="vazio"><strong>Nada na fila ainda</strong>' +
-        'Clique em "Gerar lista" na Sina e os temas aparecem aqui.</li>';
+    var lista = navegaveis();
+    if (!lista.length) {
+      raiz.innerHTML = '<div class="vazio">Gere a lista na Sina e os temas de hoje aparecem aqui.</div>';
       return;
     }
+    var idx = indiceAtual(lista);
+    var item = lista[idx];
+    atual = item.alvo;
 
-    lista.innerHTML = itens.map(function (item) {
-      var p = partes(item);
-      var nome = p.subarea || item.alvo || '—';
-      var remem = ehRemem(item);
-      var q = questoes(item);
-      var cls = ['item'];
-      if (item.__done) cls.push('feito');
-      if (item.hidden) cls.push('congelado');
-      var estaAberto = aberto === item.alvo;
-      if (estaAberto) cls.push('aberto');
-      var ocupado = !!salvando[item.alvo];
+    var feitos = lista.filter(function (i) { return i.__done; }).length;
+    var p = partes(item);
+    var nome = p.subarea || item.alvo || '—';
+    var remem = ehRemem(item);
+    var q = questoes(item);
+    var extras = item.__done ? 0 : Math.max(0, Math.round(Number(item.questoesExtras) || 0));
+    var ocupado = !!salvando[item.alvo];
+    var dis = ocupado ? ' disabled' : '';
 
-      var direita;
-      if (item.__done) {
-        direita = '<button type="button" class="btn-link" data-acao="desfazer"' + (ocupado ? ' disabled' : '') + '>' +
-          (ocupado ? 'Desfazendo…' : 'Desfazer') + '</button><span class="check" aria-label="feito">✓</span>';
-      } else if (remem) {
-        direita = '<span class="num remem"><b>📝</b><small>rememoração</small></span>';
-      } else {
-        direita = '<span class="num"><b>' + (isFinite(q) ? q : '—') + '</b><small>' +
-          (q === 1 ? 'questão' : 'questões') + '</small></span>';
-      }
-
-      var sub = p.area || '';
-      if (item.hidden) sub = (sub ? sub + ' · ' : '') + 'congelado';
-
-      var html = '<li class="' + cls.join(' ') + '" data-alvo="' + esc(item.alvo) + '" style="--area:' + corArea(p.area) + '">';
-      if (item.__done || item.hidden) {
-        html += '<div class="linha" style="cursor:default">';
-      } else {
-        html += '<button type="button" class="linha" data-acao="abrir" aria-expanded="' + estaAberto + '"' +
-          ' title="Lançar os acertos deste tema">';
-      }
-      html += '<span class="nome"><strong>' + esc(nome) + '</strong><small>' + esc(sub) + '</small></span>' + direita;
-      html += (item.__done || item.hidden) ? '</div>' : '</button>';
-
-      if (estaAberto && remem) {
-        html += '<div class="form"><label style="width:100%">Como foi a rememoração?</label>' +
-          '<div class="remem-btns">' +
-          '<button type="button" class="btn btn-sec" data-acao="remem" data-nivel="bem"' + (ocupado ? ' disabled' : '') + '>Lembrei bem</button>' +
-          '<button type="button" class="btn btn-sec" data-acao="remem" data-nivel="parcial"' + (ocupado ? ' disabled' : '') + '>Lembrei parte</button>' +
-          '<button type="button" class="btn btn-sec" data-acao="remem" data-nivel="fraco"' + (ocupado ? ' disabled' : '') + '>Não lembrei</button>' +
-          '</div>' + (erros[item.alvo] ? '<span class="erro">' + esc(erros[item.alvo]) + '</span>' : '') + '</div>';
-      } else if (estaAberto) {
-        html += '<div class="form">' +
-          '<label for="jAcertos">Acertos</label>' +
-          '<input id="jAcertos" data-campo="acertos" type="number" inputmode="numeric" min="0" step="1" placeholder="0"' + (ocupado ? ' disabled' : '') + '>' +
-          '<span class="de">de</span>' +
-          '<input data-campo="total" type="number" inputmode="numeric" min="1" step="1" aria-label="Questões feitas" value="' +
-          (isFinite(q) && q > 0 ? q : '') + '"' + (ocupado ? ' disabled' : '') + '>' +
-          '<button type="button" class="btn btn-pri" data-acao="salvar"' + (ocupado ? ' disabled' : '') + '>' +
-          (ocupado ? 'Salvando…' : 'Salvar') + '</button>' +
-          (erros[item.alvo] ? '<span class="erro">' + esc(erros[item.alvo]) + '</span>' : '') +
-          '</div>';
-      }
-      return html + '</li>';
-    }).join('');
-
-    if (rascunho && aberto === rascunho.alvo) {
-      var li = itemLi(aberto);
-      if (li) {
-        var ia = li.querySelector('[data-campo="acertos"]');
-        var itot = li.querySelector('[data-campo="total"]');
-        if (ia) ia.value = rascunho.acertos;
-        if (itot) itot.value = rascunho.total;
-      }
+    var detalhe = esc(p.area || '');
+    if (remem) detalhe += (detalhe ? ' · ' : '') + 'rememoração';
+    else if (isFinite(q)) {
+      detalhe += (detalhe ? ' · ' : '') + '<b>' + q + '</b> ' + (q === 1 ? 'questão' : 'questões');
+      if (extras > 0) detalhe += ' <span class="ex">(+' + extras + ' reforço)</span>';
     }
-    if (focado && aberto) {
-      var liF = itemLi(aberto);
-      var campo = liF && liF.querySelector('[data-campo="' + focado + '"]');
-      if (campo && !campo.disabled) campo.focus();
+
+    var acao;
+    if (item.__done) {
+      acao = '<span class="ok"><i>✓</i>Feito</span>' +
+        '<button type="button" class="btn-link" data-acao="desfazer"' + dis + '>' + (ocupado ? 'Desfazendo…' : 'Desfazer') + '</button>';
+    } else if (remem) {
+      acao = '<button type="button" class="btn btn-sec" data-acao="remem" data-nivel="bem"' + dis + '>Lembrei bem</button>' +
+        '<button type="button" class="btn btn-sec" data-acao="remem" data-nivel="parcial"' + dis + '>Em parte</button>' +
+        '<button type="button" class="btn btn-sec" data-acao="remem" data-nivel="fraco"' + dis + '>Não lembrei</button>';
+    } else {
+      acao = '<label for="jAcertos">Acertos</label>' +
+        '<input id="jAcertos" data-campo="acertos" type="number" inputmode="numeric" min="0" step="1"' + dis + '>' +
+        '<span class="de">de</span>' +
+        '<input data-campo="total" type="number" inputmode="numeric" min="1" step="1" aria-label="Questões feitas" value="' +
+        (isFinite(q) && q > 0 ? q : '') + '"' + dis + '>' +
+        '<button type="button" class="btn btn-pri" data-acao="salvar"' + dis + '>' + (ocupado ? '…' : 'Salvar') + '</button>';
     }
+
+    var linhaMsg = '';
+    if (erros[item.alvo]) linhaMsg = '<div class="msg erro">' + esc(erros[item.alvo]) + '</div>';
+    else if (msg) linhaMsg = '<div class="msg bom">' + esc(msg) + '</div>';
+
+    raiz.innerHTML =
+      '<div class="cartao' + (item.__done ? ' feito' : '') + '" data-alvo="' + esc(item.alvo) + '">' +
+        '<div class="topo">' +
+          '<button type="button" class="seta" data-acao="ant" aria-label="Tema anterior" title="Anterior (←)"' + (idx === 0 ? ' disabled' : '') + '>' +
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>' +
+          '<div class="tema" style="--area:' + corArea(p.area) + '"><span class="cor"></span><div class="txt">' +
+            '<strong title="' + esc(nome) + '">' + esc(nome) + '</strong><small>' + detalhe + '</small></div></div>' +
+          '<button type="button" class="seta" data-acao="prox" aria-label="Próximo tema" title="Próximo (→)"' + (idx === lista.length - 1 ? ' disabled' : '') + '>' +
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>' +
+        '</div>' +
+        '<div class="acao">' + acao + '</div>' +
+        linhaMsg +
+      '</div>' +
+      '<div class="pe"><span>' + (idx + 1) + '/' + lista.length + '</span>' +
+        '<div class="barra"><i style="width:' + Math.round(100 * feitos / lista.length) + '%"></i></div>' +
+        '<span>' + feitos + ' feito' + (feitos === 1 ? '' : 's') + '</span></div>';
+
+    var cartao = raiz.querySelector('.cartao');
+    if (rascunho && rascunho.alvo === item.alvo) {
+      var ia = cartao.querySelector('[data-campo="acertos"]');
+      var it2 = cartao.querySelector('[data-campo="total"]');
+      if (ia) ia.value = rascunho.acertos;
+      if (it2) it2.value = rascunho.total;
+    }
+    var alvoFoco = null;
+    if (focado && rascunho && rascunho.alvo === item.alvo) alvoFoco = cartao.querySelector('[data-campo="' + focado + '"]');
+    else if (focar) alvoFoco = cartao.querySelector('[data-campo="acertos"]');
+    if (alvoFoco && !alvoFoco.disabled) alvoFoco.focus();
   }
 
-  function itemLi(alvo) {
+  function cartaoDe(alvo) {
     if (!win || win.closed) return null;
-    var lis = win.document.querySelectorAll('.item');
-    for (var i = 0; i < lis.length; i++) if (lis[i].getAttribute('data-alvo') === alvo) return lis[i];
-    return null;
-  }
-
-  function avisar(texto, ruim) {
-    if (!win || win.closed) return;
-    var el = win.document.getElementById('aviso');
-    if (!el) return;
-    el.textContent = texto;
-    el.className = 'aviso on' + (ruim ? ' ruim' : '');
-    clearTimeout(avisoTimer);
-    avisoTimer = setTimeout(function () { el.className = 'aviso'; }, 4000);
+    var c = win.document.querySelector('.cartao');
+    return c && c.getAttribute('data-alvo') === alvo ? c : null;
   }
 
   // ---------- ações ----------
-  function abrirForm(alvo) {
-    aberto = aberto === alvo ? null : alvo;
-    delete erros[alvo];
-    render();
-    var li = aberto && itemLi(aberto);
-    var campo = li && (li.querySelector('[data-campo="acertos"]') || li.querySelector('[data-acao="remem"]'));
-    if (campo) campo.focus();
-  }
-
   function lancar(item, dados) {
     if (typeof registrarRevisaoRapida !== 'function') return;
     var alvo = item.alvo;
     delete erros[alvo];
+    msg = null;
     salvando[alvo] = true;
     render();
-    registrarRevisaoRapida(item, dados, function (ok, msg) {
+    registrarRevisaoRapida(item, dados, function (ok, texto) {
       delete salvando[alvo];
-      var nome = partes(item).subarea || alvo;
       if (ok) {
-        if (aberto === alvo) aberto = null;
-        avisar('✓ ' + nome + (msg ? ' · ' + msg : ' registrado'));
+        msg = '✓ ' + (partes(item).subarea || alvo) + (texto ? ' · ' + texto : '');
+        if (atual === alvo) atual = proximoPendente(alvo);
+        render(true);
       } else {
-        erros[alvo] = msg || 'Não foi possível salvar.';
-      }
-      render();
-      if (!ok) {
-        var li = itemLi(alvo);
-        var campo = li && li.querySelector('[data-campo="acertos"]');
-        if (campo) campo.focus();
+        erros[alvo] = texto || 'Não foi possível salvar.';
+        render(true);
       }
     });
   }
 
   function salvar(alvo) {
     var item = acharItem(alvo);
-    var li = itemLi(alvo);
-    if (!item || !li || salvando[alvo]) return;
-    var a = li.querySelector('[data-campo="acertos"]');
-    var t = li.querySelector('[data-campo="total"]');
+    var c = cartaoDe(alvo);
+    if (!item || !c || salvando[alvo]) return;
+    var a = c.querySelector('[data-campo="acertos"]');
+    var t = c.querySelector('[data-campo="total"]');
     var acertos = parseInt(a && a.value, 10);
     var total = parseInt(t && t.value, 10);
-    var msg = '';
-    if (!isFinite(total) || total <= 0) msg = 'Informe quantas questões você fez.';
-    else if (!isFinite(acertos) || acertos < 0) msg = 'Informe quantas você acertou.';
-    else if (acertos > total) msg = 'Os acertos passam do total de questões.';
-    if (msg) {
-      erros[alvo] = msg;
+    var erro = '';
+    var campo = 'acertos';
+    if (!isFinite(total) || total <= 0) { erro = 'Informe quantas questões você fez.'; campo = 'total'; }
+    else if (!isFinite(acertos) || acertos < 0) erro = 'Informe quantas você acertou.';
+    else if (acertos > total) erro = 'Os acertos passam do total.';
+    if (erro) {
+      erros[alvo] = erro;
       render();
-      var campo = itemLi(alvo).querySelector('[data-campo="' + (/total|questões você fez/.test(msg) ? 'total' : 'acertos') + '"]');
-      if (campo) campo.focus();
+      var c2 = cartaoDe(alvo);
+      var el = c2 && c2.querySelector('[data-campo="' + campo + '"]');
+      if (el) el.focus();
       return;
     }
     lancar(item, { total: total, acertos: acertos });
@@ -370,27 +341,25 @@
     var item = acharItem(alvo);
     if (!item || salvando[alvo] || typeof desfazerRevisao !== 'function') return;
     salvando[alvo] = true;
+    msg = null;
     render();
-    desfazerRevisao(item, function (ok, msg) {
+    desfazerRevisao(item, function (ok, texto) {
       delete salvando[alvo];
-      if (!ok) avisar('Não deu para desfazer: ' + (msg || 'erro'), true);
-      render();
+      if (!ok) erros[alvo] = 'Não deu para desfazer: ' + (texto || 'erro');
+      render(true);
     });
-  }
-
-  function alvoDo(el) {
-    var li = el && el.closest && el.closest('.item');
-    return li ? li.getAttribute('data-alvo') : null;
   }
 
   function aoClicar(ev) {
     var btn = ev.target.closest && ev.target.closest('[data-acao]');
     if (!btn || btn.disabled) return;
-    var alvo = alvoDo(btn);
-    if (!alvo) return;
     var acao = btn.getAttribute('data-acao');
-    if (acao === 'abrir') abrirForm(alvo);
-    else if (acao === 'salvar') salvar(alvo);
+    if (acao === 'ant') return irPara(-1);
+    if (acao === 'prox') return irPara(1);
+    var c = btn.closest('.cartao');
+    var alvo = c && c.getAttribute('data-alvo');
+    if (!alvo) return;
+    if (acao === 'salvar') salvar(alvo);
     else if (acao === 'desfazer') desfazer(alvo);
     else if (acao === 'remem') {
       var item = acharItem(alvo);
@@ -402,14 +371,14 @@
     var campo = ev.target.getAttribute && ev.target.getAttribute('data-campo');
     if (ev.key === 'Enter' && campo) {
       ev.preventDefault();
-      salvar(alvoDo(ev.target));
-    } else if (ev.key === 'Escape' && aberto) {
-      var alvo = aberto;
-      aberto = null;
-      render();
-      var li = itemLi(alvo);
-      var linha = li && li.querySelector('.linha');
-      if (linha && linha.focus) linha.focus();
+      salvar(atual);
+      return;
+    }
+    // Setas trocam de tema (dentro do campo, só com o campo vazio ou com Alt).
+    if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
+      if (campo && !ev.altKey && ev.target.value) return;
+      ev.preventDefault();
+      irPara(ev.key === 'ArrowRight' ? 1 : -1);
     }
   }
 
@@ -426,7 +395,6 @@
 
   function aoFechar() {
     win = null;
-    aberto = null;
     if (observador) { observador.disconnect(); observador = null; }
     pintarBotao();
   }
@@ -436,9 +404,9 @@
     var w = null;
     try {
       if (temPip) {
-        w = await window.documentPictureInPicture.requestWindow({ width: 340, height: 520 });
+        w = await window.documentPictureInPicture.requestWindow({ width: 320, height: 132 });
       } else {
-        w = window.open('', 'sina-janelinha', 'popup=yes,width=360,height=580');
+        w = window.open('', 'sina-janelinha', 'popup=yes,width=330,height=170');
         if (w) {
           w.document.open();
           w.document.write('<!DOCTYPE html><html><head></head><body></body></html>');
@@ -461,7 +429,7 @@
       observador.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style'] });
     }
     pintarBotao();
-    render();
+    render(true);
   }
 
   function fechar() {
