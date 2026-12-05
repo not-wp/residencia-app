@@ -28,6 +28,10 @@
   var fila = [];
   var atual = null;        // alvo do tema que está no cartão
   var msg = null;          // última confirmação mostrada
+  // Placar em andamento por tema: { a: acertos, e: erros, hist: ['a','e',...], t0, t1 }.
+  // Fica no localStorage do dia, para não perder se fechar a janelinha ou der F5.
+  var CHAVE_PLACAR = 'janelinhaPlacar';
+  var placares = carregarPlacares();
   var salvando = {};       // alvo -> true enquanto grava
   var erros = {};          // alvo -> mensagem
   var observador = null;
@@ -65,6 +69,18 @@
     '.feito .tema strong{text-decoration:line-through;text-decoration-color:var(--ink-faint);color:var(--ink-soft)}',
     '.acao{display:flex;align-items:center;gap:5px;min-height:32px}',
     '.acao label{font-size:11.5px;font-weight:700;color:var(--ink-soft)}',
+    '.cont{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:9px;padding:6px 8px;cursor:pointer;',
+    '  font-weight:800;font-size:12.5px;border:1px solid transparent;white-space:nowrap}',
+    '.cont b{font-size:15px;font-variant-numeric:tabular-nums}',
+    '.cont.acerto{background:var(--success-soft);color:var(--success)}',
+    '.cont.acerto:hover:not(:disabled){border-color:var(--success)}',
+    '.cont.erro{background:var(--danger-soft);color:var(--danger)}',
+    '.cont.erro:hover:not(:disabled){border-color:var(--danger)}',
+    '.cont:active:not(:disabled){transform:scale(.97)}',
+    '.volta{flex:0 0 auto;width:30px;height:30px;border-radius:9px;border:1px solid var(--line-strong);background:var(--surface);',
+    '  color:var(--ink-soft);cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center}',
+    '.volta:hover:not(:disabled){border-color:var(--accent);color:var(--accent-strong)}',
+    '.volta:disabled,.btn-pri:disabled{opacity:.4;cursor:default}',
     '.acao input{width:46px;padding:5px 4px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);',
     '  font-weight:800;font-size:14px;text-align:center;font-variant-numeric:tabular-nums;user-select:text;-moz-appearance:textfield}',
     '.acao input::-webkit-inner-spin-button,.acao input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}',
@@ -88,6 +104,64 @@
     '.pe span{font-size:10.5px;font-weight:700;color:var(--ink-faint);font-variant-numeric:tabular-nums;white-space:nowrap}',
     '.vazio{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;padding:10px 14px;font-size:12.5px;color:var(--ink-soft)}'
   ].join('\n');
+
+  function diaHoje() {
+    var d = new Date(Date.now() - 4 * 3600e3); // dia de estudo vira às 4h
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function carregarPlacares() {
+    try {
+      var o = JSON.parse(localStorage.getItem(CHAVE_PLACAR) || 'null');
+      if (o && o.dia === diaHoje() && o.temas && typeof o.temas === 'object') return o.temas;
+    } catch (e) { /* sem storage: só nesta sessão */ }
+    return {};
+  }
+
+  function guardarPlacares() {
+    try { localStorage.setItem(CHAVE_PLACAR, JSON.stringify({ dia: diaHoje(), temas: placares })); } catch (e) {}
+  }
+
+  function placar(alvo) {
+    var p = placares[alvo];
+    if (!p || typeof p !== 'object') p = placares[alvo] = { a: 0, e: 0, hist: [], t0: 0, t1: 0 };
+    if (!Array.isArray(p.hist)) p.hist = [];
+    return p;
+  }
+
+  function marcar(alvo, tipo) {
+    var p = placar(alvo);
+    var agora = Date.now();
+    if (!p.t0) p.t0 = agora;
+    p.t1 = agora;
+    if (tipo === 'a') p.a++; else p.e++;
+    p.hist.push(tipo);
+    delete erros[alvo];
+    msg = null;
+    guardarPlacares();
+    render();
+  }
+
+  function voltarToque(alvo) {
+    var p = placar(alvo);
+    var ult = p.hist.pop();
+    if (ult === 'a' && p.a > 0) p.a--;
+    else if (ult === 'e' && p.e > 0) p.e--;
+    if (!p.hist.length) { p.t0 = 0; p.t1 = 0; }
+    guardarPlacares();
+    render();
+  }
+
+  // Tempo do bloco: do 1º ao último toque, mais uma questão média (o 1º toque
+  // já é o fim da 1ª questão). Sem medida confiável, fica o tempo estimado.
+  function tempoMedido(p) {
+    var n = p.a + p.e;
+    if (n < 2 || !p.t0 || !p.t1 || p.t1 <= p.t0) return 0;
+    var seg = (p.t1 - p.t0) / 1000 * n / (n - 1);
+    // Pausa longa no meio (almoço, plantão) estragaria a média de tempo do tema.
+    if (seg / n > 15 * 60) return 0;
+    return Math.round(seg);
+  }
 
   function esc(s) {
     return String(s == null ? '' : s)
@@ -200,16 +274,6 @@
     var raiz = d.getElementById('raiz');
     if (!raiz) return;
 
-    // Guarda o que estava sendo digitado (a fila pode mudar enquanto a pessoa digita).
-    var focado = d.activeElement && d.activeElement.getAttribute && d.activeElement.getAttribute('data-campo');
-    var rascunho = null;
-    var cartaoAntes = raiz.querySelector('.cartao');
-    if (cartaoAntes) {
-      var a0 = cartaoAntes.querySelector('[data-campo="acertos"]');
-      var t0 = cartaoAntes.querySelector('[data-campo="total"]');
-      rascunho = { alvo: cartaoAntes.getAttribute('data-alvo'), acertos: a0 ? a0.value : '', total: t0 ? t0.value : '' };
-    }
-
     var lista = navegaveis();
     if (!lista.length) {
       raiz.innerHTML = '<div class="vazio">Gere a lista na Sina e os temas de hoje aparecem aqui.</div>';
@@ -230,8 +294,11 @@
 
     var detalhe = esc(p.area || '');
     if (remem) detalhe += (detalhe ? ' · ' : '') + 'rememoração';
-    else if (isFinite(q)) {
-      detalhe += (detalhe ? ' · ' : '') + '<b>' + q + '</b> ' + (q === 1 ? 'questão' : 'questões');
+    else if (item.__done) {
+      detalhe += (detalhe ? ' · ' : '') + (isFinite(q) ? q + ' ' + (q === 1 ? 'questão' : 'questões') : '');
+    } else if (isFinite(q)) {
+      var feitasQ = placar(item.alvo).a + placar(item.alvo).e;
+      detalhe += (detalhe ? ' · ' : '') + (feitasQ ? '<b>' + feitasQ + '</b> de ' + q : '<b>' + q + '</b>') + ' ' + (q === 1 ? 'questão' : 'questões');
       if (extras > 0) detalhe += ' <span class="ex">(+' + extras + ' reforço)</span>';
     }
 
@@ -244,12 +311,13 @@
         '<button type="button" class="btn btn-sec" data-acao="remem" data-nivel="parcial"' + dis + '>Em parte</button>' +
         '<button type="button" class="btn btn-sec" data-acao="remem" data-nivel="fraco"' + dis + '>Não lembrei</button>';
     } else {
-      acao = '<label for="jAcertos">Acertos</label>' +
-        '<input id="jAcertos" data-campo="acertos" type="number" inputmode="numeric" min="0" step="1"' + dis + '>' +
-        '<span class="de">de</span>' +
-        '<input data-campo="total" type="number" inputmode="numeric" min="1" step="1" aria-label="Questões feitas" value="' +
-        (isFinite(q) && q > 0 ? q : '') + '"' + dis + '>' +
-        '<button type="button" class="btn btn-pri" data-acao="salvar"' + dis + '>' + (ocupado ? '…' : 'Salvar') + '</button>';
+      var pl = placar(item.alvo);
+      var vazio = pl.a + pl.e === 0;
+      acao = '<button type="button" class="cont acerto" data-acao="acerto" title="Acertei (A)"' + dis + '>✓ Acertei <b>' + pl.a + '</b></button>' +
+        '<button type="button" class="cont erro" data-acao="erro" title="Errei (E)"' + dis + '>✗ Errei <b>' + pl.e + '</b></button>' +
+        '<button type="button" class="volta" data-acao="voltar" aria-label="Desfazer o último toque" title="Desfazer o último toque (Backspace)"' + (ocupado || vazio ? ' disabled' : '') + '>' +
+          '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>' +
+        '<button type="button" class="btn btn-pri" data-acao="salvar" title="Salvar (Enter)"' + (ocupado || vazio ? ' disabled' : '') + '>' + (ocupado ? '…' : 'Salvar') + '</button>';
     }
 
     var linhaMsg = '';
@@ -273,23 +341,8 @@
         '<div class="barra"><i style="width:' + Math.round(100 * feitos / lista.length) + '%"></i></div>' +
         '<span>' + feitos + ' feito' + (feitos === 1 ? '' : 's') + '</span></div>';
 
-    var cartao = raiz.querySelector('.cartao');
-    if (rascunho && rascunho.alvo === item.alvo) {
-      var ia = cartao.querySelector('[data-campo="acertos"]');
-      var it2 = cartao.querySelector('[data-campo="total"]');
-      if (ia) ia.value = rascunho.acertos;
-      if (it2) it2.value = rascunho.total;
-    }
-    var alvoFoco = null;
-    if (focado && rascunho && rascunho.alvo === item.alvo) alvoFoco = cartao.querySelector('[data-campo="' + focado + '"]');
-    else if (focar) alvoFoco = cartao.querySelector('[data-campo="acertos"]');
-    if (alvoFoco && !alvoFoco.disabled) alvoFoco.focus();
-  }
-
-  function cartaoDe(alvo) {
-    if (!win || win.closed) return null;
-    var c = win.document.querySelector('.cartao');
-    return c && c.getAttribute('data-alvo') === alvo ? c : null;
+    // Mantém o foco do teclado na janelinha (A/E/Enter/setas) depois de redesenhar.
+    if (focar && d.activeElement === d.body) { try { win.focus(); } catch (e) {} }
   }
 
   // ---------- ações ----------
@@ -303,6 +356,8 @@
     registrarRevisaoRapida(item, dados, function (ok, texto) {
       delete salvando[alvo];
       if (ok) {
+        delete placares[alvo];
+        guardarPlacares();
         msg = '✓ ' + (partes(item).subarea || alvo) + (texto ? ' · ' + texto : '');
         if (atual === alvo) atual = proximoPendente(alvo);
         render(true);
@@ -315,26 +370,15 @@
 
   function salvar(alvo) {
     var item = acharItem(alvo);
-    var c = cartaoDe(alvo);
-    if (!item || !c || salvando[alvo]) return;
-    var a = c.querySelector('[data-campo="acertos"]');
-    var t = c.querySelector('[data-campo="total"]');
-    var acertos = parseInt(a && a.value, 10);
-    var total = parseInt(t && t.value, 10);
-    var erro = '';
-    var campo = 'acertos';
-    if (!isFinite(total) || total <= 0) { erro = 'Informe quantas questões você fez.'; campo = 'total'; }
-    else if (!isFinite(acertos) || acertos < 0) erro = 'Informe quantas você acertou.';
-    else if (acertos > total) erro = 'Os acertos passam do total.';
-    if (erro) {
-      erros[alvo] = erro;
+    if (!item || salvando[alvo] || item.__done || ehRemem(item)) return;
+    var p = placar(alvo);
+    var total = p.a + p.e;
+    if (total <= 0) {
+      erros[alvo] = 'Marque pelo menos uma questão.';
       render();
-      var c2 = cartaoDe(alvo);
-      var el = c2 && c2.querySelector('[data-campo="' + campo + '"]');
-      if (el) el.focus();
       return;
     }
-    lancar(item, { total: total, acertos: acertos });
+    lancar(item, { total: total, acertos: p.a, tempoSeg: tempoMedido(p) });
   }
 
   function desfazer(alvo) {
@@ -360,6 +404,9 @@
     var alvo = c && c.getAttribute('data-alvo');
     if (!alvo) return;
     if (acao === 'salvar') salvar(alvo);
+    else if (acao === 'acerto') marcar(alvo, 'a');
+    else if (acao === 'erro') marcar(alvo, 'e');
+    else if (acao === 'voltar') voltarToque(alvo);
     else if (acao === 'desfazer') desfazer(alvo);
     else if (acao === 'remem') {
       var item = acharItem(alvo);
@@ -368,18 +415,20 @@
   }
 
   function aoTeclar(ev) {
-    var campo = ev.target.getAttribute && ev.target.getAttribute('data-campo');
-    if (ev.key === 'Enter' && campo) {
+    if (ev.ctrlKey || ev.metaKey) return;
+    var k = ev.key;
+    if (k === 'ArrowRight' || k === 'ArrowLeft') {
       ev.preventDefault();
-      salvar(atual);
+      irPara(k === 'ArrowRight' ? 1 : -1);
       return;
     }
-    // Setas trocam de tema (dentro do campo, só com o campo vazio ou com Alt).
-    if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
-      if (campo && !ev.altKey && ev.target.value) return;
-      ev.preventDefault();
-      irPara(ev.key === 'ArrowRight' ? 1 : -1);
-    }
+    var item = atual && acharItem(atual);
+    if (!item || item.__done || ehRemem(item) || salvando[atual]) return;
+    var t = k.toLowerCase();
+    if (t === 'a' || t === 'c' || k === '1') { ev.preventDefault(); marcar(atual, 'a'); }
+    else if (t === 'e' || t === 'x' || k === '2') { ev.preventDefault(); marcar(atual, 'e'); }
+    else if (k === 'Backspace' || t === 'z') { ev.preventDefault(); voltarToque(atual); }
+    else if (k === 'Enter') { ev.preventDefault(); salvar(atual); }
   }
 
   // ---------- abrir / fechar ----------

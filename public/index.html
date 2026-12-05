@@ -12256,7 +12256,9 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
         total = parseInt(d.total, 10);
         acertos = parseInt(d.acertos, 10);
         difPercebida = 3;
-        tempoSeg = tempoEst;
+        // Tempo medido na janelinha (do primeiro ao último toque), se veio.
+        const tMedido = Number(d.tempoSeg);
+        tempoSeg = isFinite(tMedido) && tMedido > 0 ? Math.round(tMedido) : tempoEst;
         if (!isFinite(total) || total <= 0) { fim(false, 'Informe quantas questões você fez.'); return; }
         if (!isFinite(acertos) || acertos < 0 || acertos > total) { fim(false, 'Quantidade de acertos inválida.'); return; }
       }
