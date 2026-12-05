@@ -1,36 +1,47 @@
 // =============================================================================
 // "Meus modelos": cada pessoa cria os próprios modelos de receita, que entram na
 // lista de receitas (os seus e os das pastas). O PDF é montado pela Sina.
-// Usa google.script.run (ponte) e funções do app: mostrarModal, esconderModal,
-// toast, escapeHtml e carregarReceitas.
+// Abre como página própria (#modelos, #pastas, #perfil), por cima do app.
+// Usa google.script.run (ponte) e funções do app: toast, escapeHtml e carregarReceitas.
 // =============================================================================
 (function () {
   'use strict';
 
 
   const html = `
-  <div id="mmBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="mmTitulo">
-    <div class="modal mm-modal">
-      <button type="button" class="close-x" title="Fechar" aria-label="Fechar" id="mmFechar">×</button>
+  <div id="mmPagina" class="mm-pagina" hidden>
+    <div class="mm-barra">
+      <button type="button" class="mm-voltar" id="mmFechar" aria-label="Voltar para as receitas">← Receitas</button>
+      <div class="mm-titulo" id="mmTitulo">Modelos e pastas</div>
+    </div>
+    <div class="mm-conteudo">
+      <nav class="mm-abas" role="tablist" aria-label="Seções" id="mmAbas">
+        <button type="button" role="tab" data-aba="modelos">Modelos</button>
+        <button type="button" role="tab" data-aba="pastas">Pastas</button>
+        <button type="button" role="tab" data-aba="perfil">Cabeçalho e rodapé</button>
+      </nav>
 
-      <div id="mmLista">
-        <h3 id="mmTitulo">Meus modelos</h3>
-        <div class="muted">Os seus modelos (selo <span class="req-badge meu">MEU</span>, só você vê) e os das pastas de especialidade, compartilhados com todos da pasta (selo verde com o nome da pasta).</div>
-        <div class="mm-import" id="mmImport">
-          <div class="mm-avisos" id="mmAvisos"></div>
-        </div>
-        <h3 style="font-size:15px;margin-top:14px">Receitas</h3>
-        <div id="mmItens"><div class="list-empty">Carregando…</div></div>
-        <div class="actions">
+      <section id="mmLista" data-sec="modelos">
+        <div class="mm-topo">
           <button type="button" class="btn-inline btn-primary" id="mmNovo">+ Nova receita</button>
+          <input type="search" class="input mm-busca" id="mmBusca" placeholder="Buscar modelo…" aria-label="Buscar modelo">
         </div>
-        <h3 style="font-size:15px;margin-top:14px">Documentos</h3>
-        <div class="tiny">Atestado, encaminhamento e os outros. Só sai o documento que tiver modelo aqui.</div>
+        <div class="mm-filtros" id="mmFiltros" role="group" aria-label="Filtrar"></div>
+        <div class="mm-avisos" id="mmAvisos"></div>
+        <div id="mmItens"><div class="list-empty">Carregando…</div></div>
+        <h3 class="mm-sub">Documentos</h3>
+        <div class="tiny">Atestado, encaminhamento e os outros. Só aparece na tela de receitas o documento que tiver modelo.</div>
         <div class="mm-itens" id="mmDocs"></div>
+      </section>
+
+      <section data-sec="pastas" hidden>
+        <div class="muted">Pastas de especialidade: os modelos de uma pasta aparecem para todos que estão nela. Membro usa, editor também cria e muda, admin também libera e tira pessoas.</div>
+        <div id="mmPastasLista"></div>
         <div id="mmPessoas"></div>
-        <div class="sep"></div>
-        <h3 style="font-size:15px">Cabeçalho e rodapé</h3>
-        <div class="muted">Até 2 imagens (PNG ou JPG), uma à esquerda e outra à direita. Os dados do paciente e a data ficam ao lado delas. No pé vão a linha para carimbo e assinatura e o rodapé abaixo.</div>
+      </section>
+
+      <section data-sec="perfil" hidden>
+        <div class="muted">Vale para todos os PDFs que você gera, inclusive os modelos das pastas. Até 2 imagens (PNG ou JPG), uma à esquerda e outra à direita; os dados do paciente e a data ficam ao lado delas. No pé vão a linha para carimbo e assinatura e o rodapé.</div>
         <div class="mm-logos">
           <div class="mm-logo" data-slot="1">
             <div class="mm-logo-img" id="mmLogo1Img"><span>Esquerda</span></div>
@@ -51,9 +62,9 @@
           <button type="button" class="btn-inline btn-ghost" id="mmRodapeSalvar">Salvar rodapé</button>
           <span class="tiny" id="mmLogoMsg"></span>
         </div>
-      </div>
+      </section>
 
-      <div id="mmEditor" style="display:none">
+      <section id="mmEditor" hidden>
         <h3 id="mmEdTitulo">Novo modelo</h3>
         <div class="aviso-resp aviso-modal" role="note"><strong>O conteúdo é seu.</strong> A Sina só preenche os campos. Medicamentos, doses e posologias do modelo são de responsabilidade de quem o escreve, e todo documento deve ser conferido e assinado.</div>
         <div class="field" id="mmCampoDestino">
@@ -110,12 +121,47 @@
           <button type="button" class="btn-inline btn-ghost" id="mmPrevia">Ver PDF de exemplo</button>
           <button type="button" class="btn-inline btn-ghost" id="mmVoltar">Voltar</button>
         </div>
-      </div>
+      </section>
     </div>
   </div>`;
 
   const css = `
-  .mm-modal{max-width:640px}
+  .mm-pagina{position:fixed;inset:0;z-index:60;overflow-y:auto;background:var(--bg);-webkit-overflow-scrolling:touch}
+  .mm-pagina[hidden]{display:none}
+  .mm-pagina #mmEdTitulo{display:none}
+  .mm-pagina .actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+  .mm-pagina .btn-inline{appearance:none;border:0;cursor:pointer;padding:12px 14px;border-radius:14px;font:inherit;font-weight:800;line-height:1.1}
+  .mm-pagina .btn-primary{background:var(--grad);color:#fff;box-shadow:0 10px 28px rgba(79,70,229,.28)}
+  .mm-pagina .btn-ghost{background:#fff;color:var(--ink);border:1px solid var(--stroke)}
+  body.dark .mm-pagina .btn-ghost{background:var(--surface)}
+  .mm-pagina .btn-inline:disabled{opacity:.55;cursor:default}
+  .mm-pagina .btn-mini{padding:8px 11px;border-radius:10px;font-size:13px;box-shadow:none}
+  .mm-pessoa button{appearance:none;cursor:pointer;font:inherit;font-size:12px;font-weight:700;padding:6px 10px;border-radius:9px;border:1px solid var(--stroke);background:transparent;color:var(--muted,#64748b)}
+  body.mm-aberta{overflow:hidden}
+  .mm-barra{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:12px;padding:12px 16px;
+    background:color-mix(in srgb, var(--bg) 88%, transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--stroke)}
+  .mm-voltar{appearance:none;border:1px solid var(--stroke);background:var(--card, #fff);color:var(--ink);font:inherit;font-weight:700;font-size:14px;
+    padding:8px 14px;border-radius:999px;cursor:pointer}
+  body.dark .mm-voltar{background:transparent}
+  .mm-titulo{font-weight:800;font-size:17px}
+  .mm-conteudo{max-width:820px;margin:0 auto;padding:16px 16px 60px}
+  .mm-abas{display:flex;gap:6px;border-bottom:1px solid var(--stroke);margin-bottom:16px;overflow-x:auto}
+  .mm-abas button{appearance:none;border:0;background:none;font:inherit;font-weight:700;font-size:14px;color:var(--muted);padding:10px 12px;
+    border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;white-space:nowrap}
+  .mm-abas button[aria-selected="true"]{color:var(--brand);border-bottom-color:var(--brand)}
+  body.dark .mm-abas button[aria-selected="true"]{color:var(--brand-ink);border-bottom-color:var(--brand-ink)}
+  .mm-abas.escondida{display:none}
+  .mm-topo{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .mm-busca{flex:1;min-width:180px}
+  .mm-filtros{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .mm-filtros button{appearance:none;cursor:pointer;font:inherit;font-size:13px;font-weight:700;padding:5px 12px;border-radius:999px;
+    border:1px solid var(--chip-stroke);background:transparent;color:var(--ink)}
+  .mm-filtros button[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
+  .mm-sub{font-size:15px;margin-top:22px}
+  .mm-pasta{margin-top:14px;border:1px solid var(--stroke);border-radius:14px;padding:12px 14px}
+  .mm-pasta-cab{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .mm-pasta-cab b{font-size:15px}
+  .mm-pasta-cab .mm-acoes{margin-left:auto;display:flex;gap:8px}
   .mm-grupo{margin-top:12px}
   .mm-grupo-tit{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:800;font-size:13px;margin-bottom:6px}
   .mm-grupo-tit .tiny{font-weight:500}
@@ -165,6 +211,7 @@
   function msgErro(e) { return String(e && e.message ? e.message : e); }
 
   let modelos = [];
+  let filtro = 'todas'; // 'todas' | 'minhas' | id da pasta
   let pastas = [];       // [{id, nome, papel}]
   let adminSina = false;
   const PAPEL_TXT = { membro: 'você usa', editor: 'você é editor', admin: 'você administra' };
@@ -184,9 +231,22 @@
     t.innerHTML = html.trim();
     document.body.appendChild(t.content.firstChild);
 
-    $('btnMeusModelos').addEventListener('click', abrir);
-    $('mmFechar').addEventListener('click', fechar);
-    $('mmBackdrop').addEventListener('click', ev => { if (ev.target === $('mmBackdrop')) fechar(); });
+    $('btnMeusModelos').addEventListener('click', () => abrir('modelos'));
+    // recarregou a página com #modelos/#pastas/#perfil: já abre ali
+    if (ABAS.includes(location.hash.replace('#', '')) || location.hash === '#editar') setTimeout(mostrarPagina, 0);
+    $('mmFechar').addEventListener('click', () => { if (!$('mmEditor').hidden) mostrarLista(); else fechar(); });
+    document.querySelectorAll('#mmAbas [data-aba]').forEach(b => b.addEventListener('click', () => { location.hash = b.getAttribute('data-aba'); }));
+    $('mmBusca').addEventListener('input', desenharLista);
+    $('mmFiltros').addEventListener('click', ev => {
+      const b = ev.target.closest('[data-filtro]');
+      if (b) { filtro = b.getAttribute('data-filtro'); desenharLista(); }
+    });
+    $('mmPastasLista').addEventListener('click', ev => {
+      const mv = ev.target.closest('[data-mover]');
+      if (mv) moverTodas(mv.getAttribute('data-mover'));
+      const ver = ev.target.closest('[data-ver-pasta]');
+      if (ver) { filtro = ver.getAttribute('data-ver-pasta'); location.hash = 'modelos'; desenharLista(); }
+    });
     $('mmNovo').addEventListener('click', () => editar(null));
     $('mmVoltar').addEventListener('click', mostrarLista);
     $('mmSalvar').addEventListener('click', salvar);
@@ -226,16 +286,50 @@
     }));
   }
 
-  function abrir() {
-    mostrarLista();
-    mostrarModal($('mmBackdrop'));
-    carregar();
+  // ---- página própria (no lugar do pop-up), com abas e o "voltar" do navegador ----
+  const ABAS = ['modelos', 'pastas', 'perfil'];
+  let abaAtual = 'modelos';
+  let carregou = false;
+  function abrir(aba) {
+    if (location.hash.replace('#', '') !== (aba || 'modelos')) location.hash = aba || 'modelos';
+    else mostrarPagina();
   }
-  function fechar() { esconderModal($('mmBackdrop')); }
-
+  function fechar() {
+    if (ABAS.includes(location.hash.replace('#', '')) || location.hash === '#editar') history.replaceState(null, '', location.pathname + location.search);
+    esconderPagina();
+  }
+  function mostrarPagina() {
+    const h = location.hash.replace('#', '');
+    if (h === 'editar' && $('mmEditor').hidden) { location.replace('#modelos'); return; }
+    const pag = $('mmPagina');
+    if (pag.hidden) { pag.hidden = false; document.body.classList.add('mm-aberta'); if (!carregou) { carregou = true; carregar(); } else carregar(); }
+    if (ABAS.includes(h)) mostrarAba(h);
+  }
+  function esconderPagina() {
+    $('mmPagina').hidden = true;
+    document.body.classList.remove('mm-aberta');
+    if (window.carregarReceitas) window.carregarReceitas();
+    if (window.carregarDocs) window.carregarDocs();
+  }
+  function mostrarAba(aba) {
+    abaAtual = aba;
+    $('mmEditor').hidden = true;
+    $('mmAbas').classList.remove('escondida');
+    document.querySelectorAll('#mmPagina [data-sec]').forEach(sec => { sec.hidden = sec.getAttribute('data-sec') !== aba; });
+    document.querySelectorAll('#mmAbas [data-aba]').forEach(b => b.setAttribute('aria-selected', String(b.getAttribute('data-aba') === aba)));
+    $('mmTitulo').textContent = 'Modelos e pastas';
+    $('mmFechar').textContent = '← Receitas';
+    $('mmPagina').scrollTop = 0;
+  }
+  window.addEventListener('hashchange', () => {
+    const h = location.hash.replace('#', '');
+    if (ABAS.includes(h) || h === 'editar') mostrarPagina();
+    else if (!$('mmPagina').hidden) esconderPagina();
+  });
   function mostrarLista() {
-    $('mmEditor').style.display = 'none';
-    $('mmLista').style.display = '';
+    // volta do editor para a aba de modelos (pelo histórico, para o "voltar" do celular funcionar)
+    if (location.hash === '#editar') history.back();
+    else mostrarAba('modelos');
   }
 
   async function carregar() {
@@ -282,15 +376,46 @@
         </div>`;
       return doMesmo.map(m => linhaModelo(Object.assign({}, m, { nome: d.nome }))).join('');
     }).join('');
-    const grupos = [{ titulo: 'Minhas receitas', dica: 'só você vê', itens: minhas, vazio: 'Você ainda não criou nenhuma receita sua.' }]
-      .concat(pastas.map(p => ({ pasta: p, titulo: p.nome, dica: PAPEL_TXT[p.papel] || '', itens: receitas.filter(m => m.pastaId === p.id), vazio: 'Nenhuma receita nesta pasta ainda.' })));
-    $('mmItens').innerHTML = grupos.map(g => `
+    // filtros: Todas / Minhas / cada pasta, e a busca pelo nome
+    if (filtro !== 'todas' && filtro !== 'minhas' && !pastas.some(p => p.id === filtro)) filtro = 'todas';
+    const opcoes = [['todas', 'Todas', receitas.length], ['minhas', 'Minhas', minhas.length]]
+      .concat(pastas.map(p => [p.id, p.nome, receitas.filter(m => m.pastaId === p.id).length]));
+    $('mmFiltros').innerHTML = opcoes.length > 2 || minhas.length !== receitas.length
+      ? opcoes.map(([v, t, n]) => `<button type="button" data-filtro="${escapeHtml(v)}" aria-pressed="${v === filtro}">${escapeHtml(t)} · ${n}</button>`).join('')
+      : '';
+    const q = normaliza($('mmBusca').value);
+    const casa = m => !q || normaliza(m.nome).includes(q);
+    const grupos = [{ id: 'minhas', titulo: 'Minhas receitas', dica: 'só você vê', itens: minhas, vazio: 'Você ainda não criou nenhuma receita sua. Toque em "+ Nova receita".' }]
+      .concat(pastas.map(p => ({ id: p.id, titulo: p.nome, dica: PAPEL_TXT[p.papel] || '', itens: receitas.filter(m => m.pastaId === p.id), vazio: 'Nenhuma receita nesta pasta ainda.' })))
+      .filter(g => filtro === 'todas' || g.id === filtro);
+    const html = grupos.map(g => {
+      const itens = g.itens.filter(casa);
+      if (q && !itens.length) return '';
+      return `
       <div class="mm-grupo">
-        <div class="mm-grupo-tit">${escapeHtml(g.titulo)} <span class="tiny">${escapeHtml(g.dica)}</span>
-          ${g.pasta && podeEditarPasta(g.pasta) && modelos.some(m => !m.pastaId) ? `<button type="button" class="btn-inline btn-ghost btn-mini" data-mover="${escapeHtml(g.pasta.id)}">Mover as minhas para cá</button>` : ''}
+        <div class="mm-grupo-tit">${escapeHtml(g.titulo)} <span class="tiny">${escapeHtml(g.dica)} · ${g.itens.length}</span></div>
+        <div class="mm-itens">${itens.length ? itens.map(linhaModelo).join('') : '<div class="list-empty">' + g.vazio + '</div>'}</div>
+      </div>`;
+    }).join('');
+    $('mmItens').innerHTML = html || '<div class="list-empty" style="margin-top:12px">Nenhum modelo com esse nome.</div>';
+    desenharPastas();
+  }
+  function normaliza(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
+
+  // ---- aba Pastas: uma caixa por pasta, com papel, total e ações ----
+  function desenharPastas() {
+    const temMinhas = modelos.some(m => !m.pastaId);
+    $('mmPastasLista').innerHTML = pastas.length ? pastas.map(p => {
+      const n = modelos.filter(m => m.pastaId === p.id).length;
+      return `<div class="mm-pasta">
+        <div class="mm-pasta-cab"><b>${escapeHtml(p.nome)}</b><span class="tiny">${escapeHtml(PAPEL_TXT[p.papel] || '')} · ${n} modelos</span>
+          <span class="mm-acoes">
+            <button type="button" class="btn-inline btn-ghost btn-mini" data-ver-pasta="${escapeHtml(p.id)}">Ver modelos</button>
+            ${podeEditarPasta(p) && temMinhas ? `<button type="button" class="btn-inline btn-ghost btn-mini" data-mover="${escapeHtml(p.id)}">Mover as minhas para cá</button>` : ''}
+          </span>
         </div>
-        <div class="mm-itens">${g.itens.length ? g.itens.map(linhaModelo).join('') : '<div class="list-empty">' + g.vazio + '</div>'}</div>
-      </div>`).join('');
+      </div>`;
+    }).join('') : '<div class="list-empty" style="margin-top:12px">Você ainda não está em nenhuma pasta. Peça a quem administra a pasta da sua especialidade para te adicionar.</div>';
   }
 
   // ---- pessoas das pastas (quem administra) e nova pasta (quem administra a Sina) ----
@@ -412,8 +537,13 @@
     imagemAtual = (m && m.imagem) || null;
     desenharImagem();
     $('mmErro').textContent = '';
-    $('mmLista').style.display = 'none';
-    $('mmEditor').style.display = '';
+    document.querySelectorAll('#mmPagina [data-sec]').forEach(sec => { sec.hidden = true; });
+    $('mmAbas').classList.add('escondida');
+    $('mmEditor').hidden = false;
+    $('mmTitulo').textContent = $('mmEdTitulo').textContent;
+    $('mmFechar').textContent = '← Modelos';
+    $('mmPagina').scrollTop = 0;
+    if (location.hash !== '#editar') location.hash = 'editar';
     setTimeout(() => $('mmNome').focus(), 50);
   }
 
