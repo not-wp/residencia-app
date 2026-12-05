@@ -406,7 +406,6 @@
       <img src="/marca/sina-logotipo-branco.svg" alt="Sina" class="sina-logo sina-logo-escuro" />
       <div class="hero-titulo">
         <span class="eyebrow">Receitas e documentos</span>
-        <div class="sub">Cirurgia Geral · Hospital Universitário Cajuru</div>
       </div>
     </div>
     <div class="hero-acoes">
@@ -521,7 +520,7 @@
         <div class="two-cols">
           <div>
             <label>Especialidade</label>
-            <input type="text" name="psEspecialidade" id="psEspecialidade" class="input" placeholder="Ex.: Cirurgia Geral" inputmode="text" />
+            <input type="text" name="psEspecialidade" id="psEspecialidade" class="input" placeholder="Ex.: Ortopedia" inputmode="text" />
           </div>
           <div>
             <label>Data do retorno</label>
@@ -646,7 +645,7 @@
         </div>
         <div>
           <label for="cidadeModal">Cidade</label>
-          <input id="cidadeModal" class="input" placeholder="Ex.: Curitiba" autocomplete="off" />
+          <input id="cidadeModal" class="input" placeholder="Sua cidade" autocomplete="off" />
         </div>
         <div>
           <label for="ufModal">Estado</label>
@@ -766,7 +765,7 @@
     const onlyFav = document.getElementById('onlyFav');
 
     const PROPRIOS = new Set();       // modelos criados pelo próprio usuário (Meus modelos)
-    const GRUPO = new Map();          // nome -> pasta da especialidade (ex.: "Cirurgia Geral")
+    const GRUPO = new Map();          // nome -> comunidade do modelo
     function rotuloGrupo(n){ return GRUPO.get(n) || 'Minhas receitas'; }
     function ordemGrupo(n){ return GRUPO.has(n) ? 1 : (PROPRIOS.has(n) ? 0 : 2); }
     function carregarListaReceitas(){
@@ -961,7 +960,7 @@
       let s = '';
       if (REQ_CPF.has(nome)) s += '<span class="req-badge" title="Exige CPF">CPF</span>';
       if (REQ_END.has(nome)) s += '<span class="req-badge end" title="Exige endereço">END</span>';
-      if (GRUPO.has(nome)) s += '<span class="req-badge pasta" title="Modelo compartilhado da pasta">' + escapeHtml(GRUPO.get(nome)) + '</span>';
+      if (GRUPO.has(nome)) s += '<span class="req-badge pasta" title="Modelo compartilhado da comunidade">' + escapeHtml(GRUPO.get(nome)) + '</span>';
       else if (PROPRIOS.has(nome)) s += '<span class="req-badge meu" title="Modelo criado por você">MEU</span>';
       return s;
     }

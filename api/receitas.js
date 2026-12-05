@@ -106,12 +106,19 @@ const DOC_POR_CHAVE = new Map(DOCS.map(d => [d.chave, d]));
 
 function erroDeValidacao(msg) { return new ErroDoApp(msg); }
 
-// Pastas de especialidade que a pessoa enxerga, com o papel dela (membro, editor, admin).
-// Sem a função no banco (SQL ainda não rodado), segue sem pastas.
+// Comunidades (no banco: receitas_pastas) que a pessoa enxerga, com o papel dela
+// (membro, editor, admin) e quantas pessoas têm. `abertas` = qualquer um pode criar
+// (SQL receitas-comunidades.sql rodado). Sem nada disso no banco, cai no formato antigo.
 async function minhasPastas(sb) {
-  const { data, error } = await sb.rpc('receitas_minhas_pastas');
-  if (error) { if (!/receitas_minhas_pastas/.test(error.message)) console.error('receitas pastas', error.message); return []; }
-  return (data || []).map(p => ({ id: p.id, nome: p.nome, papel: p.papel }));
+  let { data, error } = await sb.rpc('receitas_minhas_comunidades');
+  const abertas = !error;
+  if (error) {
+    ({ data, error } = await sb.rpc('receitas_minhas_pastas'));
+    if (error) { if (!/receitas_minhas_pastas/.test(error.message)) console.error('receitas comunidades', error.message); return []; }
+  }
+  const lista = (data || []).map(p => ({ id: p.id, nome: p.nome, papel: p.papel, pessoas: p.pessoas == null ? null : Number(p.pessoas) }));
+  lista.abertas = abertas;
+  return lista;
 }
 const podeEditarPasta = p => !!p && (p.papel === 'editor' || p.papel === 'admin');
 
@@ -205,7 +212,7 @@ async function salvarModelo(sb, usuario, m) {
   let pasta = null;
   if (pastaId) {
     pasta = (await minhasPastas(sb)).find(p => p.id === pastaId);
-    if (!podeEditarPasta(pasta)) throw erroDeValidacao('Você não tem permissão para salvar nessa pasta.');
+    if (!podeEditarPasta(pasta)) throw erroDeValidacao('Você não tem permissão para salvar nessa comunidade.');
   }
   const linha = {
     nome, texto, exige_cpf: !!m.exigeCPF, exige_end: !!m.exigeEnd,
@@ -224,7 +231,7 @@ async function salvarModelo(sb, usuario, m) {
   const { data, error } = await q.select('id').maybeSingle();
   if (error) {
     if (/duplicate|unique/i.test(error.message)) {
-      if (pasta) throw erroDeValidacao(doc ? 'A pasta ' + pasta.nome + ' já tem esse documento.' : 'A pasta ' + pasta.nome + ' já tem um modelo com esse nome.');
+      if (pasta) throw erroDeValidacao(doc ? 'A comunidade ' + pasta.nome + ' já tem esse documento.' : 'A comunidade ' + pasta.nome + ' já tem um modelo com esse nome.');
       throw erroDeValidacao(doc ? 'Você já tem esse documento.' : 'Você já tem um modelo com esse nome.');
     }
     if (/row-level security/i.test(error.message)) throw erroDeValidacao('Você não tem permissão para mudar esse modelo.');
@@ -245,14 +252,14 @@ async function apagarModelo(sb, usuario, id) {
 // Passa todos os modelos da conta para a pasta (os de nome repetido ficam e são avisados).
 async function moverParaPasta(sb, usuario, pastaId) {
   const pasta = (await minhasPastas(sb)).find(p => p.id === String(pastaId || ''));
-  if (!podeEditarPasta(pasta)) throw erroDeValidacao('Você não tem permissão para salvar nessa pasta.');
+  if (!podeEditarPasta(pasta)) throw erroDeValidacao('Você não tem permissão para salvar nessa comunidade.');
   const meus = pessoais(await meusModelos(sb, [pasta]));
   const movidos = [], ficaram = [];
   for (let i = 0; i < meus.length; i += 8) {
     await Promise.all(meus.slice(i, i + 8).map(async m => {
       const { error } = await sb.from('receitas_modelos').update({ pasta_id: pasta.id, atualizado_em: new Date().toISOString() })
         .eq('id', m.id).eq('user_id', usuario.id).is('pasta_id', null);
-      if (error) ficaram.push({ nome: m.nome, motivo: /duplicate|unique/i.test(error.message) ? 'a pasta já tem um com esse nome' : error.message });
+      if (error) ficaram.push({ nome: m.nome, motivo: /duplicate|unique/i.test(error.message) ? 'a comunidade já tem um com esse nome' : error.message });
       else movidos.push(m.nome);
     }));
   }
@@ -263,7 +270,7 @@ async function moverParaPasta(sb, usuario, pastaId) {
 const PAPEIS = ['membro', 'editor', 'admin'];
 async function pastaQueAdministro(sb, pastaId) {
   const pasta = (await minhasPastas(sb)).find(p => p.id === String(pastaId || ''));
-  if (!pasta || pasta.papel !== 'admin') throw erroDeValidacao('Só quem administra a pasta pode mexer nas pessoas.');
+  if (!pasta || pasta.papel !== 'admin') throw erroDeValidacao('Só quem administra a comunidade pode mexer nas pessoas.');
   return pasta;
 }
 async function listarMembros(sb, pastaId) {
@@ -279,7 +286,7 @@ async function salvarMembro(sb, usuario, o) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw erroDeValidacao('E-mail inválido.');
   const papel = PAPEIS.includes(o.papel) ? o.papel : 'membro';
   if (email === String(usuario.email || '').toLowerCase() && papel !== 'admin') {
-    throw erroDeValidacao('Você não pode tirar o seu próprio papel de admin. Peça a outro admin da pasta.');
+    throw erroDeValidacao('Você não pode tirar o seu próprio papel de admin. Peça a outro admin da comunidade.');
   }
   const { error } = await sb.from('receitas_membros').upsert({ pasta_id: pasta.id, email, papel }, { onConflict: 'pasta_id,email' });
   if (error) throw new Error(error.message);
@@ -289,19 +296,27 @@ async function tirarMembro(sb, usuario, o) {
   o = o || {};
   const pasta = await pastaQueAdministro(sb, o.pastaId);
   const email = String(o.email || '').trim().toLowerCase();
-  if (email === String(usuario.email || '').toLowerCase()) throw erroDeValidacao('Você não pode se tirar da pasta. Peça a outro admin.');
+  if (email === String(usuario.email || '').toLowerCase()) throw erroDeValidacao('Você não pode se tirar da comunidade. Peça a outro admin.');
   const { error } = await sb.from('receitas_membros').delete().eq('pasta_id', pasta.id).eq('email', email);
   if (error) throw new Error(error.message);
   return { ok: true };
 }
-// nova pasta de especialidade: só quem administra a Sina (o banco confere)
+// nova comunidade: quem criou vira admin. Com o SQL das comunidades, qualquer pessoa
+// com acesso cria (função no banco); sem ele, só quem administra a Sina.
 async function criarPasta(sb, usuario, nome) {
   nome = String(nome || '').replace(/\s+/g, ' ').trim();
-  if (!nome || nome.length > 60) throw erroDeValidacao('Dê um nome à pasta (até 60 caracteres).');
+  if (!nome || nome.length > 60) throw erroDeValidacao('Dê um nome à comunidade (até 60 caracteres).');
+  const r = await sb.rpc('receitas_criar_comunidade', { p_nome: nome });
+  if (!r.error) return { id: r.data };
+  if (!/receitas_criar_comunidade/.test(r.error.message)) {
+    const m = r.error.message;
+    if (/já está numa comunidade|limite de 20|sem acesso/.test(m)) throw erroDeValidacao(m.charAt(0).toUpperCase() + m.slice(1) + '.');
+    throw new Error(m);
+  }
   const { data, error } = await sb.from('receitas_pastas').insert({ nome }).select('id').maybeSingle();
   if (error) {
-    if (/duplicate|unique/i.test(error.message)) throw erroDeValidacao('Já existe uma pasta com esse nome.');
-    if (/row-level security/i.test(error.message)) throw erroDeValidacao('Só quem administra a Sina cria pastas.');
+    if (/duplicate|unique/i.test(error.message)) throw erroDeValidacao('Já existe uma comunidade com esse nome.');
+    if (/row-level security/i.test(error.message)) throw erroDeValidacao('Só quem administra a Sina cria comunidades.');
     throw new Error(error.message);
   }
   const { error: e2 } = await sb.from('receitas_membros').insert({ pasta_id: data.id, email: String(usuario.email || '').toLowerCase(), papel: 'admin' });
@@ -450,16 +465,16 @@ async function emitir(sb, p) {
 }
 
 const EXEMPLO_DOCS = {
-  DIAS_ATESTADO: '3', DATA_FIM_ATESTADO: hojeMais(2), CID: 'NC32 - Fratura do rádio', ESPECIALIDADE: 'Cirurgia Geral',
+  DIAS_ATESTADO: '3', DATA_FIM_ATESTADO: hojeMais(2), CID: 'NC32 - Fratura do rádio', ESPECIALIDADE: 'Clínica Médica',
   RETORNO_SEMANAS: 'em 2 semanas', DIAS_RETIRADA_PONTOS: '10', DATA_RETIRADA_PONTOS: hojeMais(10), PS_DATA: hojeMais(7),
-  PS_HORA: '14:00', PS_ESPECIALIDADE: 'Cirurgia Geral', PS_RETORNO_TEXTO: 'no dia ' + hojeMais(7) + ' às 14:00 na Cirurgia Geral',
+  PS_HORA: '14:00', PS_ESPECIALIDADE: 'Clínica Médica', PS_RETORNO_TEXTO: 'no dia ' + hojeMais(7) + ' às 14:00 na Clínica Médica',
   MOTIVO_UBS: 'acompanhamento de ferida operatória'
 };
 
 async function previa(sb, m) {
   const exemplo = Object.assign({}, EXEMPLO_DOCS, {
     NOME: 'Maria da Silva', DATA: dataHoje(), CPF: '000.000.000-00',
-    END: 'Rua Exemplo, 123 - Centro, Curitiba/PR - CEP 80000-000', SEXO: 'Feminino', nomeComSexo: 'Maria da Silva (Feminino)'
+    END: 'Rua Exemplo, 123 - Centro, Cidade/UF - CEP 00000-000', SEXO: 'Feminino', nomeComSexo: 'Maria da Silva (Feminino)'
   });
   m = m || {};
   const modelo = {
@@ -511,7 +526,9 @@ async function executar(fn, args, c) {
   if (fn === 'emitirDocumentos') return emitir(sb, args[0]);
   if (fn === 'listarMeusModelos') {
     const [modelos, cabecalho, admin] = await Promise.all([meusModelos(sb).then(ms => comImagens(sb, ms)), meuCabecalho(sb), sb.rpc('eh_admin')]);
-    return { modelos, cabecalho, documentos: DOCS, pastas: modelos.pastas || [], adminSina: !!(admin && admin.data === true) };
+    return { modelos, cabecalho, documentos: DOCS, pastas: modelos.pastas || [], adminSina: !!(admin && admin.data === true),
+      podeCriar: !!(admin && admin.data === true) || !!(modelos.pastas && modelos.pastas.abertas),
+      eu: String(usuario.email || '').toLowerCase() };
   }
   if (fn === 'salvarModelo') return salvarModelo(sb, usuario, args[0]);
   if (fn === 'apagarModelo') return apagarModelo(sb, usuario, args[0]);

@@ -1,7 +1,7 @@
 // =============================================================================
 // "Meus modelos": cada pessoa cria os próprios modelos de receita, que entram na
-// lista de receitas (os seus e os das pastas). O PDF é montado pela Sina.
-// Abre como página própria (#modelos, #pastas, #perfil), por cima do app.
+// lista de receitas (os seus e os das comunidades). O PDF é montado pela Sina.
+// Abre como página própria (#modelos, #comunidades, #perfil), por cima do app.
 // Usa google.script.run (ponte) e funções do app: toast, escapeHtml e carregarReceitas.
 // =============================================================================
 (function () {
@@ -12,13 +12,13 @@
   <div id="mmPagina" class="mm-pagina" hidden>
     <div class="mm-barra">
       <button type="button" class="mm-voltar" id="mmFechar" aria-label="Voltar para as receitas">← Receitas</button>
-      <div class="mm-titulo" id="mmTitulo">Modelos e pastas</div>
+      <div class="mm-titulo" id="mmTitulo">Modelos e comunidades</div>
     </div>
     <div class="mm-conteudo">
       <nav class="mm-abas" role="tablist" aria-label="Seções" id="mmAbas">
         <button type="button" role="tab" data-aba="modelos">Modelos</button>
-        <button type="button" role="tab" data-aba="pastas">Pastas</button>
-        <button type="button" role="tab" data-aba="perfil">Cabeçalho e rodapé</button>
+        <button type="button" role="tab" data-aba="comunidades">Comunidades</button>
+        <button type="button" role="tab" data-aba="perfil">Cabeçalho</button>
       </nav>
 
       <section id="mmLista" data-sec="modelos">
@@ -34,14 +34,35 @@
         <div class="mm-itens" id="mmDocs"></div>
       </section>
 
-      <section data-sec="pastas" hidden>
-        <div class="muted">Pastas de especialidade: os modelos de uma pasta aparecem para todos que estão nela. Membro usa, editor também cria e muda, admin também libera e tira pessoas.</div>
+      <section data-sec="comunidades" hidden>
+        <div class="mm-com-topo">
+          <div>
+            <div class="mm-com-tit">Suas comunidades</div>
+            <div class="muted">Grupos que dividem os mesmos modelos: sua residência, seu plantão, sua equipe. O que alguém da comunidade cria aparece para todo mundo dela.</div>
+          </div>
+          <button type="button" class="btn-inline btn-primary" id="mmNovaCom" hidden>+ Nova comunidade</button>
+        </div>
+        <div class="mm-com-nova" id="mmNovaComCaixa" hidden>
+          <label for="mmNovaPasta" class="mm-com-tit" style="font-size:14px">Nome da comunidade</label>
+          <div class="mm-convite">
+            <input class="input" id="mmNovaPasta" maxlength="60" placeholder="Ex.: Residência de Clínica Médica 2027" autocomplete="off">
+            <button type="button" class="btn-inline btn-primary btn-mini" id="mmCriarPasta">Criar</button>
+            <button type="button" class="btn-inline btn-ghost btn-mini" id="mmNovaComCancelar">Cancelar</button>
+          </div>
+          <div class="tiny">Você vira admin e já pode convidar as pessoas.</div>
+          <div class="tiny mm-erro-txt" id="mmNovaPastaMsg"></div>
+        </div>
         <div id="mmPastasLista"></div>
-        <div id="mmPessoas"></div>
+        <details class="mm-papeis">
+          <summary>O que cada um pode fazer</summary>
+          <div><b>Participante</b> usa os modelos da comunidade para gerar os PDFs.</div>
+          <div><b>Editor</b> também cria, muda e apaga modelos da comunidade.</div>
+          <div><b>Admin</b> também convida, muda o papel e tira pessoas.</div>
+        </details>
       </section>
 
       <section data-sec="perfil" hidden>
-        <div class="muted">Vale para todos os PDFs que você gera, inclusive os modelos das pastas. Até 2 imagens (PNG ou JPG), uma à esquerda e outra à direita; os dados do paciente e a data ficam ao lado delas. No pé vão a linha para carimbo e assinatura e o rodapé.</div>
+        <div class="muted">Vale para todos os PDFs que você gera, inclusive os modelos das comunidades. Até 2 imagens (PNG ou JPG), uma à esquerda e outra à direita; os dados do paciente e a data ficam ao lado delas. No pé vão a linha para carimbo e assinatura e o rodapé.</div>
         <div class="mm-logos">
           <div class="mm-logo" data-slot="1">
             <div class="mm-logo-img" id="mmLogo1Img"><span>Esquerda</span></div>
@@ -55,8 +76,8 @@
           </div>
         </div>
         <div class="field">
-          <label for="mmRodape">Rodapé <span class="opt">(endereço, telefone e contato do hospital ou local)</span></label>
-          <textarea id="mmRodape" class="input" rows="3" maxlength="1000" placeholder="Ex.: Hospital Universitário Cajuru · Av. São José, 300 · Curitiba/PR&#10;(41) 0000-0000 · contato@hospital.org.br"></textarea>
+          <label for="mmRodape">Rodapé <span class="opt">(endereço e contato do seu local de trabalho)</span></label>
+          <textarea id="mmRodape" class="input" rows="3" maxlength="1000" placeholder="Ex.: Nome do serviço · Rua, número · Cidade/UF&#10;(00) 0000-0000 · contato@exemplo.com.br"></textarea>
         </div>
         <div class="actions" style="align-items:center">
           <button type="button" class="btn-inline btn-ghost" id="mmRodapeSalvar">Salvar rodapé</button>
@@ -136,7 +157,6 @@
   body.dark .mm-pagina .btn-ghost{background:var(--surface)}
   .mm-pagina .btn-inline:disabled{opacity:.55;cursor:default}
   .mm-pagina .btn-mini{padding:8px 11px;border-radius:10px;font-size:13px;box-shadow:none}
-  .mm-pessoa button{appearance:none;cursor:pointer;font:inherit;font-size:12px;font-weight:700;padding:6px 10px;border-radius:9px;border:1px solid var(--stroke);background:transparent;color:var(--muted,#64748b)}
   body.mm-aberta{overflow:hidden}
   .mm-barra{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:12px;padding:12px 16px;
     background:color-mix(in srgb, var(--bg) 88%, transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--stroke)}
@@ -158,21 +178,37 @@
     border:1px solid var(--chip-stroke);background:transparent;color:var(--ink)}
   .mm-filtros button[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
   .mm-sub{font-size:15px;margin-top:22px}
-  .mm-pasta{margin-top:14px;border:1px solid var(--stroke);border-radius:14px;padding:12px 14px}
-  .mm-pasta-cab{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-  .mm-pasta-cab b{font-size:15px}
-  .mm-pasta-cab .mm-acoes{margin-left:auto;display:flex;gap:8px}
   .mm-grupo{margin-top:12px}
   .mm-grupo-tit{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:800;font-size:13px;margin-bottom:6px}
   .mm-grupo-tit .tiny{font-weight:500}
   .mm-grupo-tit button{margin-left:auto}
-  .mm-pessoas{margin-top:14px;border:1px solid var(--stroke);border-radius:14px;padding:12px}
-  .mm-pessoa{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--stroke)}
+  .mm-com-topo{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+  .mm-com-topo > div{flex:1;min-width:240px}
+  .mm-com-tit{display:block;font-weight:800;font-size:16px;margin-bottom:4px}
+  .mm-com-nova{margin-top:14px;padding:14px;border:1px solid var(--chip-stroke);background:var(--pill);border-radius:16px}
+  .mm-erro-txt{color:var(--danger)}
+  .mm-com{margin-top:14px;border:1px solid var(--stroke);border-radius:18px;padding:14px;background:var(--card,#fff)}
+  body.dark .mm-com{background:var(--surface)}
+  .mm-com-cab{display:flex;align-items:center;gap:12px}
+  .mm-avatar{flex:none;width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;letter-spacing:.5px}
+  .mm-avatar.peq{width:30px;height:30px;border-radius:50%;font-size:12px}
+  .mm-com-info{display:flex;flex-direction:column;min-width:0}
+  .mm-com-info b{font-size:16px;overflow-wrap:anywhere}
+  .mm-papel{display:inline-block;font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;background:var(--chip);color:var(--brand-ink);margin-right:6px;vertical-align:1px}
+  .mm-com-acoes{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .mm-com-pessoas{margin-top:12px;padding-top:12px;border-top:1px solid var(--stroke)}
+  .mm-pessoa{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--stroke)}
+  .mm-voce{font-size:11px;font-weight:700;color:var(--muted)}
+  .mm-pessoa select,.mm-convite select{width:auto;padding:6px 8px}
+  .mm-pessoa .mm-x{appearance:none;border:0;background:none;cursor:pointer;font-size:18px;line-height:1;color:var(--muted);padding:4px 6px;border-radius:8px}
+  .mm-pessoa .mm-x:hover{color:var(--danger)}
+  .mm-convite{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}
+  .mm-convite input{flex:1;min-width:180px}
+  .mm-papeis{margin-top:18px;font-size:13px;color:var(--muted)}
+  .mm-papeis summary{cursor:pointer;font-weight:700;color:var(--ink)}
+  .mm-papeis div{padding:4px 0}
   .mm-pessoa:last-child{border-bottom:0}
   .mm-pessoa .mm-email{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
-  .mm-pessoa select,.mm-add select{width:auto;padding:6px 8px}
-  .mm-add{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
-  .mm-add input{flex:1;min-width:180px}
   .mm-img img{max-width:180px;max-height:140px;border:1px solid var(--stroke);border-radius:10px;display:block;margin-bottom:8px;background:#fff}
   .mm-img-btn{cursor:pointer}
   .mm-itens{margin-top:12px;border:1px solid var(--stroke);border-radius:14px;overflow:hidden}
@@ -214,7 +250,10 @@
   let filtro = 'todas'; // 'todas' | 'minhas' | id da pasta
   let pastas = [];       // [{id, nome, papel}]
   let adminSina = false;
-  const PAPEL_TXT = { membro: 'você usa', editor: 'você é editor', admin: 'você administra' };
+  const PAPEL_TXT = { membro: 'você participa', editor: 'você é editor', admin: 'você administra' };
+  const PAPEL_NOME = { membro: 'Participante', editor: 'Editor', admin: 'Admin' };
+  let podeCriar = false;
+  let meuEmail = '';
   const podeEditarPasta = p => !!p && (p.papel === 'editor' || p.papel === 'admin');
   let documentos = [];   // [{chave, nome, campos}]
   let editandoChave = null;
@@ -243,10 +282,19 @@
     });
     $('mmPastasLista').addEventListener('click', ev => {
       const mv = ev.target.closest('[data-mover]');
-      if (mv) moverTodas(mv.getAttribute('data-mover'));
+      if (mv) { moverTodas(mv.getAttribute('data-mover')); return; }
       const ver = ev.target.closest('[data-ver-pasta]');
-      if (ver) { filtro = ver.getAttribute('data-ver-pasta'); location.hash = 'modelos'; desenharLista(); }
+      if (ver) { filtro = ver.getAttribute('data-ver-pasta'); location.hash = 'modelos'; desenharLista(); return; }
+      const pe = ev.target.closest('[data-pessoas]');
+      if (pe) { abrirPessoas(pe.getAttribute('data-pessoas')); return; }
+      acaoPessoas(ev);
     });
+    $('mmPastasLista').addEventListener('change', acaoPessoas);
+    $('mmPastasLista').addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.closest('.mm-convite input')) { ev.preventDefault(); ev.target.closest('.mm-convite').querySelector('[data-add]').click(); } });
+    $('mmNovaCom').addEventListener('click', () => { $('mmNovaComCaixa').hidden = false; $('mmNovaCom').hidden = true; $('mmNovaPasta').focus(); });
+    $('mmNovaComCancelar').addEventListener('click', fecharNovaCom);
+    $('mmCriarPasta').addEventListener('click', criarPasta);
+    $('mmNovaPasta').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); criarPasta(); } });
     $('mmNovo').addEventListener('click', () => editar(null));
     $('mmVoltar').addEventListener('click', mostrarLista);
     $('mmSalvar').addEventListener('click', salvar);
@@ -272,8 +320,6 @@
       desenharImagem();
     });
     ['mmNome', 'mmTexto'].forEach(id => $(id).addEventListener('input', () => { $('mmErro').textContent = ''; }));
-    $('mmPessoas').addEventListener('click', ev => { if (ev.target.closest('#mmCriarPasta')) criarPasta(); else acaoPessoas(ev); });
-    $('mmPessoas').addEventListener('change', acaoPessoas);
     ['mmItens', 'mmDocs'].forEach(id => $(id).addEventListener('click', ev => {
       const mv = ev.target.closest('[data-mover]');
       if (mv) { moverTodas(mv.getAttribute('data-mover')); return; }
@@ -287,7 +333,7 @@
   }
 
   // ---- página própria (no lugar do pop-up), com abas e o "voltar" do navegador ----
-  const ABAS = ['modelos', 'pastas', 'perfil'];
+  const ABAS = ['modelos', 'comunidades', 'perfil'];
   let abaAtual = 'modelos';
   let carregou = false;
   function abrir(aba) {
@@ -317,7 +363,7 @@
     $('mmAbas').classList.remove('escondida');
     document.querySelectorAll('#mmPagina [data-sec]').forEach(sec => { sec.hidden = sec.getAttribute('data-sec') !== aba; });
     document.querySelectorAll('#mmAbas [data-aba]').forEach(b => b.setAttribute('aria-selected', String(b.getAttribute('data-aba') === aba)));
-    $('mmTitulo').textContent = 'Modelos e pastas';
+    $('mmTitulo').textContent = 'Modelos e comunidades';
     $('mmFechar').textContent = '← Receitas';
     $('mmPagina').scrollTop = 0;
   }
@@ -340,6 +386,8 @@
       documentos = r.documentos || [];
       pastas = r.pastas || [];
       adminSina = !!r.adminSina;
+      podeCriar = !!(r.podeCriar || r.adminSina);
+      meuEmail = r.eu || '';
       logos[1] = (r.cabecalho && r.cabecalho.logo1) || null;
       logos[2] = (r.cabecalho && r.cabecalho.logo2) || null;
       $('mmRodape').value = (r.cabecalho && r.cabecalho.rodape) || '';
@@ -386,7 +434,7 @@
     const q = normaliza($('mmBusca').value);
     const casa = m => !q || normaliza(m.nome).includes(q);
     const grupos = [{ id: 'minhas', titulo: 'Minhas receitas', dica: 'só você vê', itens: minhas, vazio: 'Você ainda não criou nenhuma receita sua. Toque em "+ Nova receita".' }]
-      .concat(pastas.map(p => ({ id: p.id, titulo: p.nome, dica: PAPEL_TXT[p.papel] || '', itens: receitas.filter(m => m.pastaId === p.id), vazio: 'Nenhuma receita nesta pasta ainda.' })))
+      .concat(pastas.map(p => ({ id: p.id, titulo: p.nome, dica: PAPEL_TXT[p.papel] || '', itens: receitas.filter(m => m.pastaId === p.id), vazio: 'Nenhuma receita nesta comunidade ainda.' })))
       .filter(g => filtro === 'todas' || g.id === filtro);
     const html = grupos.map(g => {
       const itens = g.itens.filter(casa);
@@ -402,97 +450,127 @@
   }
   function normaliza(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
 
-  // ---- aba Pastas: uma caixa por pasta, com papel, total e ações ----
+  // ---- aba Comunidades: um cartão por comunidade; quem administra abre "Pessoas" ali mesmo ----
+  function iniciais(nome) {
+    const ps = String(nome || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 ]/g, ' ')
+      .split(/\s+/).filter(w => w && !/^(de|da|do|das|dos|e)$/i.test(w));
+    return ((ps[0] || '?')[0] + (ps[1] ? ps[1][0] : (ps[0] || '').slice(1, 2))).toUpperCase();
+  }
+  function corDe(txt) {
+    let h = 0;
+    for (const c of String(txt || '')) h = (h * 31 + c.charCodeAt(0)) % 360;
+    return document.body.classList.contains('dark')
+      ? `background:hsl(${h} 45% 26%);color:hsl(${h} 80% 86%)`
+      : `background:hsl(${h} 80% 93%);color:hsl(${h} 55% 32%)`;
+  }
+  const abertasPessoas = new Set();
   function desenharPastas() {
+    $('mmNovaCom').hidden = !podeCriar || !$('mmNovaComCaixa').hidden;
     const temMinhas = modelos.some(m => !m.pastaId);
     $('mmPastasLista').innerHTML = pastas.length ? pastas.map(p => {
       const n = modelos.filter(m => m.pastaId === p.id).length;
-      return `<div class="mm-pasta">
-        <div class="mm-pasta-cab"><b>${escapeHtml(p.nome)}</b><span class="tiny">${escapeHtml(PAPEL_TXT[p.papel] || '')} · ${n} modelos</span>
-          <span class="mm-acoes">
-            <button type="button" class="btn-inline btn-ghost btn-mini" data-ver-pasta="${escapeHtml(p.id)}">Ver modelos</button>
-            ${podeEditarPasta(p) && temMinhas ? `<button type="button" class="btn-inline btn-ghost btn-mini" data-mover="${escapeHtml(p.id)}">Mover as minhas para cá</button>` : ''}
-          </span>
+      const info = [n === 1 ? '1 modelo' : n + ' modelos'];
+      if (p.pessoas != null) info.unshift(p.pessoas === 1 ? '1 pessoa' : p.pessoas + ' pessoas');
+      const admin = p.papel === 'admin';
+      const aberta = admin && abertasPessoas.has(p.id);
+      return `<div class="mm-com" data-pasta="${escapeHtml(p.id)}">
+        <div class="mm-com-cab">
+          <span class="mm-avatar" style="${corDe(p.nome)}" aria-hidden="true">${escapeHtml(iniciais(p.nome))}</span>
+          <div class="mm-com-info"><b>${escapeHtml(p.nome)}</b>
+            <span class="tiny"><span class="mm-papel">${escapeHtml(PAPEL_NOME[p.papel] || '')}</span>${escapeHtml(info.join(' · '))}</span></div>
         </div>
-      </div>`;
-    }).join('') : '<div class="list-empty" style="margin-top:12px">Você ainda não está em nenhuma pasta. Peça a quem administra a pasta da sua especialidade para te adicionar.</div>';
-  }
-
-  // ---- pessoas das pastas (quem administra) e nova pasta (quem administra a Sina) ----
-  async function desenharPessoas() {
-    const minhas = pastas.filter(p => p.papel === 'admin');
-    let h = '';
-    for (const p of minhas) {
-      h += `<div class="mm-pessoas" data-pasta="${escapeHtml(p.id)}">
-        <div class="mm-grupo-tit">Pessoas da pasta ${escapeHtml(p.nome)}</div>
-        <div class="tiny">Membro usa os modelos da pasta. Editor também cria e muda. Admin também libera e tira pessoas. Quem está na pasta já entra nas receitas com a conta da Sina.</div>
-        <div class="mm-lista-pessoas"><div class="list-empty">Carregando…</div></div>
-        <div class="mm-add">
-          <input type="email" class="input" placeholder="e-mail da conta da Sina" aria-label="E-mail">
-          <select class="input" aria-label="Papel"><option value="membro">Membro</option><option value="editor">Editor</option><option value="admin">Admin</option></select>
-          <button type="button" class="btn-inline btn-primary btn-mini" data-add="1">Adicionar</button>
+        <div class="mm-com-acoes">
+          <button type="button" class="btn-inline btn-ghost btn-mini" data-ver-pasta="${escapeHtml(p.id)}">Ver modelos</button>
+          ${admin ? `<button type="button" class="btn-inline btn-ghost btn-mini" data-pessoas="${escapeHtml(p.id)}" aria-expanded="${aberta}">${aberta ? 'Fechar pessoas' : 'Pessoas e convites'}</button>` : ''}
+          ${podeEditarPasta(p) && temMinhas ? `<button type="button" class="btn-inline btn-ghost btn-mini" data-mover="${escapeHtml(p.id)}">Mover as minhas para cá</button>` : ''}
         </div>
-        <div class="tiny mm-pessoas-msg"></div>
+        ${admin ? `<div class="mm-com-pessoas"${aberta ? '' : ' hidden'}>
+          <div class="mm-lista-pessoas"><div class="list-empty">Carregando…</div></div>
+          <div class="mm-convite">
+            <input type="email" class="input" placeholder="E-mail de quem você quer chamar" aria-label="E-mail para convidar">
+            <select class="input" aria-label="Papel">${['membro', 'editor', 'admin'].map(v => `<option value="${v}">${PAPEL_NOME[v]}</option>`).join('')}</select>
+            <button type="button" class="btn-inline btn-primary btn-mini" data-add="1">Convidar</button>
+          </div>
+          <div class="tiny">A pessoa entra com a conta da Sina desse e-mail e já vê os modelos da comunidade.</div>
+          <div class="tiny mm-pessoas-msg"></div>
+        </div>` : ''}
       </div>`;
-    }
-    if (adminSina) {
-      h += `<div class="mm-pessoas"><div class="mm-grupo-tit">Nova pasta de especialidade</div>
-        <div class="mm-add"><input class="input" id="mmNovaPasta" maxlength="60" placeholder="Ex.: Ortopedia"><button type="button" class="btn-inline btn-ghost btn-mini" id="mmCriarPasta">Criar pasta</button></div>
-        <div class="tiny" id="mmNovaPastaMsg"></div></div>`;
-    }
-    $('mmPessoas').innerHTML = h;
-    for (const p of minhas) carregarPessoas(p.id);
+    }).join('') : `<div class="list-empty" style="margin-top:14px">Você ainda não está em nenhuma comunidade.${podeCriar ? ' Crie uma para o seu grupo ou peça para alguém te convidar.' : ' Peça para quem administra a comunidade do seu grupo te convidar.'}</div>`;
+    pastas.forEach(p => { if (p.papel === 'admin' && abertasPessoas.has(p.id)) carregarPessoas(p.id); });
   }
-  function caixaPasta(id) { return document.querySelector('.mm-pessoas[data-pasta="' + CSS.escape(id) + '"]'); }
+  function abrirPessoas(id) {
+    if (abertasPessoas.has(id)) abertasPessoas.delete(id); else abertasPessoas.add(id);
+    desenharPastas();
+  }
+  function desenharPessoas() { desenharPastas(); }
+  function caixaPasta(id) { return document.querySelector('.mm-com[data-pasta="' + CSS.escape(id) + '"]'); }
   async function carregarPessoas(pastaId) {
     const caixa = caixaPasta(pastaId);
     if (!caixa) return;
     const alvo = caixa.querySelector('.mm-lista-pessoas');
+    if (!alvo) return;
+    const eu = meuEmail;
     try {
       const r = await chamar('listarMembros', pastaId);
-      alvo.innerHTML = (r.membros || []).map(m => `
+      const ms = r.membros || [];
+      const p = pastas.find(x => x.id === pastaId);
+      if (p && p.pessoas !== ms.length) { p.pessoas = ms.length; const t = caixa.querySelector('.mm-com-info .tiny'); if (t) { const n = modelos.filter(m => m.pastaId === pastaId).length; t.innerHTML = '<span class="mm-papel">' + escapeHtml(PAPEL_NOME[p.papel] || '') + '</span>' + escapeHtml((ms.length === 1 ? '1 pessoa' : ms.length + ' pessoas') + ' · ' + (n === 1 ? '1 modelo' : n + ' modelos')); } }
+      alvo.innerHTML = ms.map(m => `
         <div class="mm-pessoa" data-email="${escapeHtml(m.email)}">
-          <span class="mm-email">${escapeHtml(m.email)}</span>
-          <select class="input" aria-label="Papel de ${escapeHtml(m.email)}">${['membro', 'editor', 'admin'].map(v => `<option value="${v}"${v === m.papel ? ' selected' : ''}>${v[0].toUpperCase() + v.slice(1)}</option>`).join('')}</select>
-          <button type="button" class="mm-apagar" data-tirar-pessoa="1">Tirar</button>
+          <span class="mm-avatar peq" style="${corDe(m.email)}" aria-hidden="true">${escapeHtml(m.email.slice(0, 1).toUpperCase())}</span>
+          <span class="mm-email">${escapeHtml(m.email)}${m.email === eu ? ' <span class="mm-voce">(você)</span>' : ''}</span>
+          <select class="input" aria-label="Papel de ${escapeHtml(m.email)}">${['membro', 'editor', 'admin'].map(v => `<option value="${v}"${v === m.papel ? ' selected' : ''}>${PAPEL_NOME[v]}</option>`).join('')}</select>
+          <button type="button" class="mm-x" data-tirar-pessoa="1" title="Tirar da comunidade" aria-label="Tirar ${escapeHtml(m.email)} da comunidade">×</button>
         </div>`).join('') || '<div class="list-empty">Ninguém ainda.</div>';
     } catch (e) { alvo.innerHTML = '<div class="list-empty">⚠️ ' + escapeHtml(msgErro(e)) + '</div>'; }
   }
   async function acaoPessoas(ev) {
-    const caixa = ev.target.closest('.mm-pessoas[data-pasta]');
-    if (!caixa) return;
+    const caixa = ev.target.closest('.mm-com[data-pasta]');
+    if (!caixa || !caixa.querySelector('.mm-com-pessoas')) return;
     const pastaId = caixa.getAttribute('data-pasta');
     const msg = caixa.querySelector('.mm-pessoas-msg');
     try {
       if (ev.type === 'click' && ev.target.closest('[data-add]')) {
-        const email = caixa.querySelector('.mm-add input').value.trim();
-        const papel = caixa.querySelector('.mm-add select').value;
+        const email = caixa.querySelector('.mm-convite input').value.trim();
+        const papel = caixa.querySelector('.mm-convite select').value;
         await chamar('salvarMembro', { pastaId, email, papel });
-        caixa.querySelector('.mm-add input').value = '';
-        msg.textContent = email + ' adicionado.';
+        caixa.querySelector('.mm-convite input').value = '';
+        msg.textContent = email + ' entrou como ' + PAPEL_NOME[papel] + '.';
       } else if (ev.type === 'click' && ev.target.closest('[data-tirar-pessoa]')) {
         const email = ev.target.closest('.mm-pessoa').getAttribute('data-email');
-        if (!window.confirm('Tirar ' + email + ' da pasta?')) return;
+        if (!window.confirm('Tirar ' + email + ' da comunidade?')) return;
         await chamar('tirarMembro', { pastaId, email });
-        msg.textContent = email + ' saiu da pasta.';
+        msg.textContent = email + ' saiu da comunidade.';
       } else if (ev.type === 'change' && ev.target.closest('.mm-pessoa select')) {
         const email = ev.target.closest('.mm-pessoa').getAttribute('data-email');
         await chamar('salvarMembro', { pastaId, email, papel: ev.target.value });
-        msg.textContent = 'Papel de ' + email + ' mudado.';
+        msg.textContent = email + ' agora é ' + PAPEL_NOME[ev.target.value] + '.';
       } else return;
       carregarPessoas(pastaId);
     } catch (e) { msg.textContent = msgErro(e); carregarPessoas(pastaId); }
   }
+  function fecharNovaCom() {
+    $('mmNovaComCaixa').hidden = true;
+    $('mmNovaPasta').value = '';
+    $('mmNovaPastaMsg').textContent = '';
+    $('mmNovaCom').hidden = !podeCriar;
+  }
   async function criarPasta() {
+    const b = $('mmCriarPasta');
+    if (b.disabled) return;
+    b.disabled = true;
     try {
-      await chamar('criarPasta', $('mmNovaPasta').value);
-      toast('Pasta criada');
+      const r = await chamar('criarPasta', $('mmNovaPasta').value);
+      toast('Comunidade criada');
+      fecharNovaCom();
+      if (r && r.id) abertasPessoas.add(r.id);
       await carregar();
     } catch (e) { $('mmNovaPastaMsg').textContent = msgErro(e); }
+    finally { b.disabled = false; }
   }
   async function moverTodas(pastaId) {
     const p = pastas.find(x => x.id === pastaId);
-    if (!p || !window.confirm('Mover todos os seus modelos (receitas e documentos) para a pasta ' + p.nome + '? Todos da pasta vão ver e usar.')) return;
+    if (!p || !window.confirm('Mover todos os seus modelos (receitas e documentos) para a comunidade ' + p.nome + '? Todo mundo da comunidade vai ver e usar.')) return;
     try {
       const r = await chamar('moverParaPasta', pastaId);
       toast(r.movidos + ' modelos movidos para ' + p.nome);
@@ -519,12 +597,12 @@
     const pastaDoModelo = m && m.pastaId ? pastas.find(p => p.id === m.pastaId) : null;
     $('mmDestino').innerHTML = '<option value="">Minha conta (só eu vejo)</option>' +
       editaveis.concat(pastaDoModelo && !editaveis.includes(pastaDoModelo) ? [pastaDoModelo] : [])
-        .map(p => '<option value="' + escapeHtml(p.id) + '">Pasta ' + escapeHtml(p.nome) + ' (todos da pasta veem)</option>').join('');
+        .map(p => '<option value="' + escapeHtml(p.id) + '">Comunidade ' + escapeHtml(p.nome) + ' (todos dela veem)</option>').join('');
     $('mmDestino').value = destino;
     $('mmCampoDestino').style.display = (editaveis.length || pastaDoModelo) ? '' : 'none';
     const soVer = !!(m && !m.podeEditar);
     $('mmDestino').disabled = soVer;
-    $('mmDestinoDica').textContent = soVer ? 'Só editores da pasta mudam este modelo. Você pode ver o PDF de exemplo.' : '';
+    $('mmDestinoDica').textContent = soVer ? 'Só editores da comunidade mudam este modelo. Você pode ver o PDF de exemplo.' : '';
     $('mmSalvar').style.display = soVer ? 'none' : '';
     $('mmNome').value = m ? m.nome : (doc ? doc.nome : '');
     $('mmTexto').value = m ? m.texto : '';

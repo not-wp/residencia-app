@@ -613,12 +613,64 @@ create policy receitas_modelos_apagar on public.receitas_modelos for delete to a
   using (public.tem_acesso_receitas() and (
     (pasta_id is null and user_id = auth.uid()) or public.receitas_papel(pasta_id) in ('editor', 'admin')));
 
--- primeira pasta: Cirurgia Geral, com quem administra a Sina como admin
-insert into public.receitas_pastas (nome) values ('Cirurgia Geral') on conflict (nome) do nothing;
-insert into public.receitas_membros (pasta_id, email, papel)
-  select p.id, lower(pf.email), 'admin' from public.receitas_pastas p, public.perfis pf
-   where p.nome = 'Cirurgia Geral' and pf.is_admin and pf.email is not null
-  on conflict (pasta_id, email) do nothing;
+-- comunidades (produto aberto): qualquer pessoa com acesso às receitas cria
+-- uma comunidade e vira admin dela. Pode rodar de novo sem quebrar.
+
+-- nomes podem repetir entre grupos diferentes (duas residências com "Cirurgia Geral")
+alter table public.receitas_pastas drop constraint if exists receitas_pastas_nome_key;
+alter table public.receitas_pastas add column if not exists criado_por uuid default auth.uid();
+
+-- cria a comunidade e põe quem criou como admin, num passo só
+create or replace function public.receitas_criar_comunidade(p_nome text)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_nome text := regexp_replace(trim(coalesce(p_nome, '')), '\s+', ' ', 'g');
+  v_email text := public.receitas_meu_email();
+  v_id uuid;
+begin
+  if auth.uid() is null or not (public.tem_acesso_receitas() or public.eh_admin()) then
+    raise exception 'sem acesso às receitas';
+  end if;
+  if length(v_nome) not between 1 and 60 then
+    raise exception 'nome da comunidade: de 1 a 60 caracteres';
+  end if;
+  if (select count(*) from public.receitas_pastas where criado_por = auth.uid()) >= 20 then
+    raise exception 'limite de 20 comunidades criadas por pessoa';
+  end if;
+  if exists (select 1 from public.receitas_pastas p
+              where lower(p.nome) = lower(v_nome) and public.receitas_papel(p.id) is not null) then
+    raise exception 'você já está numa comunidade com esse nome';
+  end if;
+  insert into public.receitas_pastas (nome, criado_por) values (v_nome, auth.uid()) returning id into v_id;
+  insert into public.receitas_membros (pasta_id, email, papel) values (v_id, v_email, 'admin')
+    on conflict (pasta_id, email) do update set papel = 'admin';
+  return v_id;
+end;
+$$;
+revoke execute on function public.receitas_criar_comunidade(text) from public, anon;
+grant execute on function public.receitas_criar_comunidade(text) to authenticated;
+
+-- comunidades da pessoa, com papel e quantas pessoas tem
+create or replace function public.receitas_minhas_comunidades()
+returns table (id uuid, nome text, papel text, pessoas int)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select p.id, p.nome, public.receitas_papel(p.id),
+         (select count(*)::int from public.receitas_membros m where m.pasta_id = p.id)
+    from public.receitas_pastas p
+   where public.receitas_papel(p.id) is not null
+   order by p.nome;
+$$;
+revoke execute on function public.receitas_minhas_comunidades() from public, anon;
+grant execute on function public.receitas_minhas_comunidades() to authenticated;
+
 
 -- avisa a API do Supabase que há tabelas novas
 notify pgrst, 'reload schema';
