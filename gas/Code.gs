@@ -7658,3 +7658,57 @@ function apiRecompute() {
     }
   }
 }
+// ========================================================================
+// LISTA DO DIA SALVA
+// A lista gerada em "Gerar lista" fica guardada (props FILA_HOJE) para não
+// sumir ao recarregar a página nem ao trocar de aparelho. Só vale no mesmo
+// dia de estudo (vira às 4h). Gerar de novo é sempre um pedido explícito.
+// ========================================================================
+function filaHojeDataISO_() {
+  const hoje = agoraEstudo_();
+  hoje.setHours(0, 0, 0, 0);
+  return formatDateISO(hoje);
+}
+
+function apiGetFilaHoje() {
+  try {
+    const hojeISO = filaHojeDataISO_();
+    const raw = PropertiesService.getDocumentProperties().getProperty('FILA_HOJE');
+    if (!raw) return { ok: true, date: hojeISO, fila: null };
+    let fila = null;
+    try { fila = JSON.parse(raw); } catch (e) { fila = null; }
+    if (!fila || fila.date !== hojeISO || !Array.isArray(fila.items)) {
+      return { ok: true, date: hojeISO, fila: null };
+    }
+    return { ok: true, date: hojeISO, fila: fila };
+  } catch (err) {
+    return { ok: false, error: errorToString(err) };
+  }
+}
+
+function apiSalvarFilaHoje(payload) {
+  try {
+    const hojeISO = filaHojeDataISO_();
+    const p = payload || {};
+    if (p.date !== hojeISO) {
+      return { ok: false, error: 'A lista não é de hoje.', date: hojeISO };
+    }
+    const items = Array.isArray(p.items) ? p.items.slice(0, 400) : [];
+    const dq = Number(p.dailyQuestions);
+    const fila = {
+      date: hojeISO,
+      savedAt: new Date().toISOString(),
+      dailyQuestions: isFinite(dq) && dq > 0 ? Math.round(dq) : null,
+      policyVersion: String(p.policyVersion || ''),
+      items: items.filter(it => it && typeof it === 'object' && it.alvo)
+    };
+    const texto = JSON.stringify(fila);
+    if (texto.length > 400000) {
+      return { ok: false, error: 'Lista grande demais para salvar.' };
+    }
+    PropertiesService.getDocumentProperties().setProperty('FILA_HOJE', texto);
+    return { ok: true, date: hojeISO, count: fila.items.length };
+  } catch (err) {
+    return { ok: false, error: errorToString(err) };
+  }
+}

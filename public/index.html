@@ -4937,6 +4937,8 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
     let currentSettings = {};
     let reviewQueue = [];
     let filaJaGeradaNestaSessao = false;
+    let filaDaDemo = false;          // a fila na tela é a do tutorial (dados de exemplo)
+    let filaPolicyVersion = '';
     let currentReviewDate = null;
     let reviewDoneState = {};
     let reviewModalTarget = null;
@@ -5437,6 +5439,12 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
 
     if (btnRevisoesGerar) {
       btnRevisoesGerar.addEventListener('click', function() {
+        if (temFilaDeHoje()) {
+          const ok = window.confirm('Refazer a lista de hoje?\n\nA lista atual sai da tela e a Sina divide as questões de novo entre os temas que ainda faltam. O que você já lançou continua salvo no seu histórico.');
+          if (!ok) return;
+          gerarFilaHoje({ reset: true });
+          return;
+        }
         gerarFilaHoje();
       });
     }
@@ -7661,6 +7669,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
             etapaInit('data padrão', setDefaultDate);
             etapaInit('guia de estudo', initStudyGuidePage);
             etapaInit('temas de hoje', carregarTemasHoje);
+            etapaInit('lista salva de hoje', restaurarFilaHoje);
             etapaInit('streak', carregarStreak);
             etapaInit('revisão relâmpago', carregarRevisaoRelampago);
             etapaInit('hero do dia', carregarHeroDiario);
@@ -9426,10 +9435,137 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
     }
 
     // ========================================================================
+    // LISTA DO DIA SALVA: a lista gerada fica guardada no servidor (FILA_HOJE)
+    // e volta sozinha ao recarregar a página ou abrir em outro aparelho, com
+    // o que já foi feito. Gerar de novo só pelo botão "Refazer lista".
+    // ========================================================================
+    let salvarFilaTimer = null;
+    let ultimaFilaSalva = '';
+
+    function filaEmDemo() {
+      try { return !!(window.SinaDemo && window.SinaDemo.ativo); } catch (e) { return false; }
+    }
+
+    function temFilaDeHoje() {
+      return !!(filaJaGeradaNestaSessao && !filaDaDemo && Array.isArray(reviewQueue) && reviewQueue.length > 0 &&
+        currentReviewDate && currentReviewDate === isoDataLocal(agoraEstudo()));
+    }
+
+    function pintarBotaoGerar() {
+      const btn = document.getElementById('btnRevisoesGerar');
+      if (!btn) return;
+      const tem = temFilaDeHoje();
+      btn.textContent = tem ? 'Refazer lista' : 'Gerar lista';
+      btn.title = tem ? 'Apaga a lista de hoje e gera outra com os temas que ainda faltam' : '';
+    }
+
+    // Recalcular a lista (folga, edição de tema, importação…) não pode sumir
+    // com o que já foi feito hoje: os feitos que não vieram de volta entram no fim.
+    function manterFeitosDaFila(novaFila, filaAnterior) {
+      const presentes = {};
+      novaFila.forEach(item => { if (item && item.alvo) presentes[item.alvo] = true; });
+      (filaAnterior || []).forEach(item => {
+        if (item && item.alvo && item.__done && !presentes[item.alvo]) {
+          novaFila.push(item);
+          presentes[item.alvo] = true;
+        }
+      });
+    }
+
+    function filaParaSalvar() {
+      return (reviewQueue || []).filter(item => item && item.alvo).map(item => {
+        const limpo = {};
+        Object.keys(item).forEach(k => { if (k.indexOf('__') !== 0) limpo[k] = item[k]; });
+        limpo.feito = item.__done ? 1 : '';
+        return limpo;
+      });
+    }
+
+    function agendarSalvarFila() {
+      if (!filaJaGeradaNestaSessao || filaDaDemo || filaEmDemo() || !currentReviewDate) return;
+      clearTimeout(salvarFilaTimer);
+      salvarFilaTimer = setTimeout(salvarFilaAgora, 400);
+    }
+
+    function salvarFilaAgora() {
+      if (!filaJaGeradaNestaSessao || filaDaDemo || filaEmDemo() || !currentReviewDate) return;
+      const dailyInput = document.getElementById('reviewDailyQuestionsInput');
+      const payload = {
+        date: currentReviewDate,
+        dailyQuestions: dailyInput ? Number(dailyInput.value) || null : null,
+        policyVersion: filaPolicyVersion || '',
+        items: filaParaSalvar()
+      };
+      const texto = JSON.stringify(payload);
+      if (texto === ultimaFilaSalva) return;
+      ultimaFilaSalva = texto;
+      run('apiSalvarFilaHoje', Object.assign({ __skipOverlay: true }, payload), function() {}, function(err) {
+        ultimaFilaSalva = '';
+        console.warn('Não foi possível salvar a lista de hoje:', err);
+      });
+    }
+
+    // Traz de volta a lista salva de hoje (se houver). Não gera nada novo.
+    function restaurarFilaHoje() {
+      if (filaEmDemo()) return;
+      run('apiGetFilaHoje', { __skipOverlay: true }, function(res) {
+        const fila = res && res.fila;
+        if (!fila || !Array.isArray(fila.items) || fila.items.length === 0) return;
+        if (filaEmDemo()) return;
+        // Se a pessoa gerou uma lista enquanto a resposta vinha, vale a dela.
+        if (filaJaGeradaNestaSessao && !filaDaDemo && currentReviewDate === fila.date) return;
+        currentReviewDate = fila.date;
+        reviewDoneState = loadReviewDoneState(fila.date);
+        const itens = fila.items.map(it => normalizeQueueItem(Object.assign({}, it)));
+        const policyVersion = fila.policyVersion || '';
+        filaPolicyVersion = policyVersion;
+        filaDaDemo = false;
+        reviewQueue = itens;
+        resetPlannerState(false);
+        plannerSummary.mode = policyVersion.indexOf('advanced') === 0 ? 'advanced' : 'classic';
+        const dailyInput = document.getElementById('reviewDailyQuestionsInput');
+        if (dailyInput && isFinite(Number(fila.dailyQuestions)) && Number(fila.dailyQuestions) > 0) {
+          dailyInput.value = Math.round(Number(fila.dailyQuestions));
+        }
+        // O que veio do servidor é exatamente o que está salvo: não regrava.
+        ultimaFilaSalva = JSON.stringify({
+          date: fila.date,
+          dailyQuestions: dailyInput ? Number(dailyInput.value) || null : null,
+          policyVersion: policyVersion,
+          items: filaParaSalvar()
+        });
+        filaJaGeradaNestaSessao = true;
+        renderFilaRevisoes(reviewQueue);
+        addSuggestionsFromQueue(reviewQueue);
+        const overridesCardEl = document.getElementById('rememoracaoOverridesCard');
+        if (overridesCardEl) overridesCardEl.classList.add('is-hidden');
+        const kpiEl = document.getElementById('kpiRevisoesHoje');
+        if (kpiEl) kpiEl.textContent = reviewQueue.length;
+        const eviInfoEl = document.getElementById('policyEvi');
+        if (eviInfoEl) {
+          const eviValues = reviewQueue
+            .map(item => (item.eviPerMin !== undefined && item.eviPerMin !== null ? Number(item.eviPerMin) : NaN))
+            .filter(val => !isNaN(val));
+          eviInfoEl.textContent = eviValues.length
+            ? `EVI médio: ${(eviValues.reduce((a, b) => a + b, 0) / eviValues.length).toFixed(3)}`
+            : 'EVI médio: —';
+        }
+        updatePlannerSummaryUI();
+      }, function(err) {
+        console.warn('Não foi possível carregar a lista salva de hoje:', err);
+      });
+    }
+
+    // ========================================================================
     // REVISÕES
     // ========================================================================
     function gerarFilaHoje(options = {}) {
       const silent = options.silent === true;
+      // Fila anterior (para manter os temas já feitos hoje quando a lista é
+      // recalculada por baixo dos panos; "Refazer lista" passa reset: true).
+      const filaAnterior = Array.isArray(reviewQueue) ? reviewQueue.slice() : [];
+      const dataAnterior = currentReviewDate;
+      const anteriorEraDemo = filaDaDemo;
       const preservePlan = options.preservePlan === true && plannerAllocations instanceof Map && plannerAllocations.size > 0;
       let previousPlan = null;
       let previousSummary = null;
@@ -9481,6 +9617,12 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
         reviewDoneState = loadReviewDoneState(dateISO);
         const rawItems = Array.isArray(result.items) ? result.items : (Array.isArray(result.data) ? result.data : []);
         const normalized = rawItems.map(normalizeQueueItem);
+        const agoraDemo = filaEmDemo();
+        if (options.reset !== true && !agoraDemo && !anteriorEraDemo && dataAnterior === dateISO) {
+          manterFeitosDaFila(normalized, filaAnterior);
+        }
+        filaDaDemo = agoraDemo;
+        filaPolicyVersion = policyVersion;
 
         if (preservePlan) {
           if (previousDone) {
@@ -9527,8 +9669,8 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
           updateRetrospectivaResumo(null);
         }
 
-        renderFilaRevisoes(reviewQueue);
         filaJaGeradaNestaSessao = true;
+        renderFilaRevisoes(reviewQueue);
         addSuggestionsFromQueue(reviewQueue);
         const overridesCardEl = document.getElementById('rememoracaoOverridesCard');
         if (overridesCardEl) overridesCardEl.classList.add('is-hidden');
@@ -10683,9 +10825,12 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
       let i = 0, els = null, ativo = false, emDemo = false, filaAntes = false;
       function recarregarTelas() {
         try {
-          if (filaAntes && !emDemo) { gerarFilaHoje({ silent: true }); }
-          else if (emDemo) { gerarFilaHoje({ silent: true }); }
-          else { reviewQueue = []; filaJaGeradaNestaSessao = false; renderFilaRevisoes([]); }
+          if (emDemo) { gerarFilaHoje({ silent: true }); }
+          else {
+            // Fora da demonstração: tira os dados de exemplo e traz de volta a lista salva de hoje.
+            reviewQueue = []; filaJaGeradaNestaSessao = false; filaDaDemo = false; renderFilaRevisoes([]);
+            restaurarFilaHoje();
+          }
         } catch (e) { console.warn('tutorial fila:', e); }
         [carregarTemasHoje, carregarStreak, carregarHeroDiario, carregarAreasAtivas].forEach(fn => {
           try { fn(); } catch (e) { console.warn('tutorial recarregar:', e); }
@@ -11696,6 +11841,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
 
     function renderFilaRevisoes(queue) {
       try { SinaJanelinha.atualizar(queue); } catch (e) { console.warn('Janelinha:', e); }
+      try { pintarBotaoGerar(); agendarSalvarFila(); } catch (e) { console.warn('Lista salva:', e); }
       const tbody = document.getElementById('filaBody');
       if (!tbody) return;
 
