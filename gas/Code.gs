@@ -4950,18 +4950,6 @@ function apiMakeReviewToday(payload) {
         : (isFinite(settingsQuestions) && settingsQuestions > 0 ? settingsQuestions : DEFAULT_SETTINGS.reviewDailyQuestions)
     ));
 
-    // A meta é do DIA: questões de revisão já lançadas hoje saem dela, então
-    // gerar de novo no mesmo dia divide só o que falta (rememoração não conta,
-    // porque não usa questões).
-    let questoesFeitasHoje = 0;
-    revisaoLogData.forEach(row => {
-      if (!row || String(row.tipo || '') === 'rememoracao_ativa') return;
-      if (formatDateISO(row.data) !== hojeISO) return;
-      const t = Number(row.total);
-      if (isFinite(t) && t > 0) questoesFeitasHoje += t;
-    });
-    const metaRestante = Math.max(0, dailyQuestions - questoesFeitasHoje);
-
     const priorityValues = [];
     const dueItems = [];
 
@@ -5124,13 +5112,13 @@ function apiMakeReviewToday(payload) {
       const pri = Number(item.prioridadeBase);
       return sum + (isFinite(pri) && pri > 0 ? pri : 0);
     }, 0);
-    let remainingQuestions = metaRestante;
+    let remainingQuestions = dailyQuestions;
     pendingItems.forEach(item => {
       const pri = Number(item.prioridadeBase);
       const weight = totalPriority > 0 ? ((isFinite(pri) && pri > 0 ? pri : 0) / totalPriority) : 0;
       const rawQuestions = totalPriority > 0
-        ? (metaRestante * weight)
-        : (metaRestante / Math.max(1, pendingItems.length));
+        ? (dailyQuestions * weight)
+        : (dailyQuestions / Math.max(1, pendingItems.length));
       const suggested = Math.max(0, Math.floor(rawQuestions));
       item.questoesSugeridas = suggested;
       remainingQuestions -= suggested;
@@ -5220,9 +5208,7 @@ function apiMakeReviewToday(payload) {
       policyVersion,
       budgetMin: 0,
       bandit: null,
-      dailyQuestions,
-      questoesFeitasHoje,
-      metaRestante
+      dailyQuestions
     };
 
   } catch (e) {
