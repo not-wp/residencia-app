@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Sina · Revisão espaçada para residência</title>
   <link rel="icon" type="image/svg+xml" href="/marca/sina-S-roxo.svg">
   <link rel="icon" type="image/png" sizes="32x32" href="/marca/sina-S-32.png">
@@ -845,7 +845,7 @@ form{ margin: 0; }
 
 .dash-grid-2{
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
   gap: 18px;
   margin-bottom: 20px;
   /* sem stretch: cada card fica com a altura do próprio conteúdo, senão o mais
@@ -975,7 +975,7 @@ form{ margin: 0; }
 .attention-row .attention-meta{ color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 
 @media (max-width: 720px){
-  .dash-grid-2{ grid-template-columns: 1fr; }
+  .dash-grid-2{ grid-template-columns: minmax(0, 1fr); }
   .trend-columns{ grid-template-columns: 1fr; }
   .chart-holder{ height: 240px; }
   .chart-holder-tall{ height: 280px; }
@@ -3188,6 +3188,132 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
   .container{ padding: 20px 16px 60px; }
 }
 
+/* ==========================================================================
+   CELULAR (09/12/2026) — ajustes para telas de até 640 px
+   ========================================================================== */
+
+/* toque não tem hover: o "ocultar" da Sina precisa aparecer sempre */
+@media (hover: none){ .sina-ocultar{ opacity: 1; } }
+
+/* com gaveta ou janela aberta, a Sina sai da frente (ficava por cima) */
+body:has(.modal-overlay.active, .drawer-overlay.active, .sidebar.open) .sina,
+body:has(.modal-overlay.active, .drawer-overlay.active, .sidebar.open) .sina-mostrar{ visibility: hidden; }
+
+@media (max-width: 640px){
+  /* campos com 16 px: abaixo disso o iPhone dá zoom ao tocar no campo */
+  input, select, textarea{ font-size: 16px !important; }
+
+  /* topo mais baixo, respeitando o entalhe */
+  .topbar{ padding: max(12px, env(safe-area-inset-top)) 16px 12px; }
+  .topbar h1{ font-size: 1.35rem; }
+  .topbar-eyebrow{ font-size: .64rem; }
+  .nav-toggle{ width: 42px; height: 42px; }
+  .container{ padding: 16px 12px 130px; }
+  .card{ padding: 18px 16px; }
+
+  /* hero do dia: anel menor e caixa de questões na largura toda */
+  .today-hero{ padding: 20px 18px; gap: 16px; border-radius: 22px; }
+  .hero-ring-wrap, .hero-ring{ width: 96px; height: 96px; }
+  .hero-ring-wrap{ flex-basis: 96px; }
+  .hero-ring-center strong{ font-size: 1.4rem; }
+  .hero-title{ font-size: 1.35rem; }
+  .hero-stats{ width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hero-cta{ max-width: none; width: 100%; justify-self: stretch; }
+  .hero-cta-row .btn{ flex: 1; }
+
+  /* fila de hoje: cada tema vira um cartão, sem rolagem para o lado */
+  .queue-card .table-scroll{ overflow: visible; margin: 0 -4px; }
+  #filaTable, #filaTable tbody{ display: block; width: 100%; }
+  #filaTable thead{ display: none; }
+  #filaTable tr.queue-row{
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas: "c c c" "q m p" "r a a";
+    column-gap: 10px; row-gap: 10px;
+    padding: 14px 12px 14px 16px;
+    border-bottom: 1px solid var(--line);
+    box-shadow: inset 4px 0 0 var(--row-area, transparent);
+  }
+  #filaTable tr.queue-row td{
+    display: block; padding: 0; border: 0; min-width: 0;
+    background: transparent !important; box-shadow: none; white-space: normal;
+  }
+  #filaTable tr.queue-row.done{ background: var(--success-soft); }
+  #filaTable tr.queue-row.is-hidden{ background: var(--rust-soft); }
+  #filaTable td.q-conteudo{ grid-area: c; }
+  #filaTable td.quest-cell{ grid-area: q; }
+  #filaTable td.mem-cell{ grid-area: m; }
+  #filaTable td.prazo-cell{ grid-area: p; }
+  #filaTable td.pri-cell{ grid-area: r; align-self: end; }
+  #filaTable td.q-acoes{ grid-area: a; align-self: end; padding-right: 0; }
+  #filaTable td.quest-cell::before, #filaTable td.mem-cell::before,
+  #filaTable td.prazo-cell::before, #filaTable td.pri-cell::before{
+    display: block; margin-bottom: 3px;
+    font-size: .6rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+  #filaTable td.quest-cell::before{ content: 'Questões'; }
+  #filaTable td.mem-cell::before{ content: 'Memória'; }
+  #filaTable td.prazo-cell::before{ content: 'Prazo'; }
+  #filaTable td.pri-cell::before{ content: 'Prioridade'; }
+  #filaTable .q-sub{ font-size: .98rem; }
+  #filaTable .queue-actions{ display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+  #filaTable .queue-actions .btn{ min-height: 40px; }
+  #filaTable .queue-actions .btn-primary{ flex: 1; max-width: 170px; }
+  #filaTable .queue-actions .btn-icon-only{ width: 40px; height: 40px; flex: 0 0 40px; background: var(--accent-soft); color: var(--accent-strong); }
+  #filaTable .empty-state{ display: block; }
+
+  /* janelas viram folha que sobe de baixo, com o botão de fechar no lugar */
+  .modal-overlay:not(.video-overlay){ align-items: flex-end; padding: 0; }
+  .modal-overlay:not(.video-overlay) .modal{
+    max-width: none; max-height: 92dvh; overflow-y: auto;
+    border-radius: 22px 22px 0 0;
+    padding: 20px 18px calc(20px + env(safe-area-inset-bottom));
+  }
+  .modal .card-header-inline{ flex-wrap: nowrap; }
+  .modal .card-header-inline > div{ min-width: 0; }
+  .modal .card-header-inline .btn-icon{ flex: 0 0 auto; }
+  .modal-actions{ position: sticky; bottom: calc(-20px - env(safe-area-inset-bottom)); background: var(--surface-raised); padding: 12px 0 4px; margin-bottom: -4px; }
+  .modal-actions .btn{ flex: 1; min-height: 44px; }
+
+  /* Sina menor no canto, balão estreito; avisos à esquerda dela */
+  .sina{ right: 6px; bottom: calc(4px + env(safe-area-inset-bottom)); width: min(250px, calc(100vw - 24px)); }
+  .sina-palco{ zoom: .66; }
+  .sina-legenda{ margin-top: -2px; padding: 2px 8px; }
+  .sina-legenda strong, #sinaHumor{ display: none; }
+  .sina-balao{ font-size: .78rem; padding: 10px 24px 10px 12px; }
+  .sina-balao::after{ right: 26px; }
+  body:has(#sina:not([hidden])) .toast{ right: 86px; left: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); }
+
+  /* Dashboard: números dos simulados em duas colunas */
+  .sim-tiles{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .sim-tiles .stat-tile{ padding: 14px; }
+  .sim-tiles .stat-value{ font-size: 1.6rem; white-space: nowrap; }
+
+  /* Dashboard › conteúdos: cada tema vira um cartão */
+  .topic-table thead{ display: none; }
+  .topic-table, .topic-table tbody{ display: block; width: 100%; }
+  .topic-table tbody tr{
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 10px; row-gap: 10px; padding: 14px 4px;
+    border-bottom: 1px solid var(--line);
+  }
+  .topic-table tbody td{ display: block; padding: 0; border: 0; min-width: 0; }
+  .topic-table tbody td:first-child{ grid-column: 1 / -1; }
+  .topic-table tbody td:nth-child(3){ grid-column: span 2; }
+  .topic-table .placar{ border-radius: 12px; }
+  .topic-table tbody td.empty-state{ grid-column: 1 / -1; }
+  .topic-table tbody td[data-label]::before{
+    content: attr(data-label); display: block; margin-bottom: 3px;
+    font-size: .6rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+
+  /* calendário de constância: quadradinhos menores (cabem mais semanas) */
+  .heatmap-grid{ grid-template-rows: repeat(7, 16px); grid-auto-columns: 16px; gap: 4px; }
+  .heatmap-grid .hm-cell{ width: 16px; height: 16px; border-radius: 4px; }
+}
+
 </style>
 </head>
 <body>
@@ -3744,7 +3870,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
           </div>
         </div>
         <div style="overflow-x: auto;">
-          <table class="compact-table">
+          <table class="compact-table topic-table">
             <thead>
               <tr>
                 <th>Conteúdo</th>
@@ -4905,7 +5031,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
 
 
   <div class="sina" id="sina" data-estado="idle">
-    <div class="sina-balao" id="sinaBalao" role="status" aria-live="polite" hidden>
+    <div class="sina-balao" id="sinaBalao" role="status" aria-live="polite" onclick="if (!event.target.closest('a, button')) sinaCalar()" hidden>
       <p id="sinaFala"></p>
       <button type="button" class="sina-balao-x" onclick="sinaCalar()" aria-label="Fechar fala">×</button>
     </div>
@@ -8437,6 +8563,9 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
           : (folga ? `${dataBR}: folga 🌴` : `${dataBR}: sem estudo`);
         container.appendChild(cell);
       });
+      // Em tela estreita o calendário rola para o lado: começa mostrando as semanas mais recentes.
+      const wrapHm = container.closest('.heatmap-wrap');
+      if (wrapHm) requestAnimationFrame(() => { wrapHm.scrollLeft = wrapHm.scrollWidth; });
     }
 
     // Cards por área: cor da área (identidade) + medidor do acerto de vida com a
@@ -8630,11 +8759,11 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
       tbody.innerHTML = rows.map(t => `
         <tr>
           <td><strong>${escapeHtmlPplx(t.subarea || '—')}</strong><br><small style="color: var(--ink-soft);">${escapeHtmlPplx(t.area || '')}</small></td>
-          <td>${t.totalBlocos ?? 0}</td>
-          <td>${t.placar28 ? placarHtml(t.placar28) : acertoPillHtml(t.acerto28d)}</td>
-          <td>${acertoPillHtml(t.acertoVida)}</td>
-          <td>${t.estabilidade !== null && t.estabilidade !== undefined ? t.estabilidade.toFixed(1) + 'd' : '—'}</td>
-          <td>${dueTagHtml(t.diasParaRevisao)}</td>
+          <td data-label="Blocos">${t.totalBlocos ?? 0}</td>
+          <td data-label="Acerto (28d)">${t.placar28 ? placarHtml(t.placar28) : acertoPillHtml(t.acerto28d)}</td>
+          <td data-label="Acerto (vida)">${acertoPillHtml(t.acertoVida)}</td>
+          <td data-label="Estabilidade">${t.estabilidade !== null && t.estabilidade !== undefined ? t.estabilidade.toFixed(1) + 'd' : '—'}</td>
+          <td data-label="Próxima revisão">${dueTagHtml(t.diasParaRevisao)}</td>
         </tr>
       `).join('');
     }
@@ -10589,6 +10718,8 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
         try { oculta = localStorage.getItem('sinaOculta') === '1'; } catch (e) { oculta = false; }
         if (oculta) alternarVisivel(false);
         document.addEventListener('mousemove', olhar, { passive: true });
+        // no celular o balão cobre o conteúdo: some quando a pessoa rola a página
+        window.addEventListener('touchmove', function() { if (window.matchMedia('(max-width: 640px)').matches) calar(); }, { passive: true });
         setInterval(voltarOlhar, 2000);
         setInterval(atualizar, 5 * 60 * 1000); // vira "night" sozinha à noite
         atualizar();
@@ -11915,7 +12046,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
 
         // ---- 2. Prioridade (mini-barra + valor) ----
         const priCell = document.createElement('td');
-        priCell.className = 'q-num';
+        priCell.className = 'q-num pri-cell';
         const priVal = Number(item.prioridade);
         if (isFinite(priVal)) {
           const w = Math.max(4, Math.min(100, (priVal / maxPri) * 100));
@@ -11943,7 +12074,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
 
         // ---- 4. Prazo ----
         const prazoCell = document.createElement('td');
-        prazoCell.className = 'q-num';
+        prazoCell.className = 'q-num prazo-cell';
         const atraso = (item.atrasoDias !== undefined && item.atrasoDias !== null)
           ? Number(item.atrasoDias)
           : NaN;
@@ -11957,7 +12088,7 @@ body.em-demo::after{ content: 'Exemplo com dados fictícios'; position: fixed; t
 
         // ---- 5. Questões + tempo ----
         const questoesCell = document.createElement('td');
-        questoesCell.className = 'q-num';
+        questoesCell.className = 'q-num quest-cell';
         const tempoVal = item.tempoEstMin !== undefined && item.tempoEstMin !== null
           ? Number(item.tempoEstMin)
           : (item.tempoPrevMin !== undefined ? Number(item.tempoPrevMin) : NaN);
