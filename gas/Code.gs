@@ -1404,6 +1404,262 @@ function apiGetDailyRecords() {
 }
 
 // ============================================================================
+// DIAGNÓSTICO: EVOLUÇÃO, DIAS, CARGA, ÁREAS E RETENÇÃO
+// Complementa o "Gerar meu diagnóstico" (Ajustes). Só leitura.
+//
+// "Seu normal": o acerto de cada bloco é comparado com o acerto da pessoa
+// NAQUELE tema (média do tema sem o próprio bloco, encolhida para o acerto
+// geral com 20 questões de peso). Assim, um dia em que caíram temas difíceis
+// não parece um dia ruim. A previsão do modelo (p_prev) não serve para isso:
+// o backtest de 27/11/2026 mostrou que ela quase não separa temas.
+//
+// Cada bloco só vira frase quando a diferença passa do ruído (teste de duas
+// proporções, z ≥ 1,96) e há volume mínimo. Sem isso, a seção não aparece.
+// ============================================================================
+function apiDiagnosticoEvolucao() {
+  try {
+    return { ok: true, dados: calcularDiagnosticoEvolucao_(readSheetData(SHEET_NAMES.LOG), readSheetData(SHEET_NAMES.REVISAO_LOG), agoraEstudo_()) };
+  } catch (e) {
+    return { ok: false, error: errorToString(e) };
+  }
+}
+
+function calcularDiagnosticoEvolucao_(logRows, revisaoRows, agora) {
+  const DIA_MS = 86400000;
+  const hoje = new Date(agora.getTime());
+  hoje.setHours(0, 0, 0, 0);
+  const diasAtras = d => Math.round((hoje.getTime() - d.getTime()) / DIA_MS);
+
+  // ---- blocos do LOG (questões) --------------------------------------------
+  const blocos = [];
+  (logRows || []).forEach(row => {
+    if (!row) return;
+    const d = parseSheetDate(row.data);
+    const total = Math.max(0, Math.round(safeNumber(row.total)));
+    if (!d || total <= 0) return;
+    d.setHours(0, 0, 0, 0);
+    const area = String(row.area || '').trim();
+    const subarea = String(row.subarea || '').trim();
+    if (!area) return;
+    blocos.push({
+      d, iso: formatDateISO(d), atras: diasAtras(d), area,
+      alvo: area + '::' + subarea,
+      total, acertos: clamp(Math.round(safeNumber(row.acertos)), 0, total)
+    });
+  });
+
+  let somaT = 0, somaA = 0;
+  const porTema = {};
+  blocos.forEach(b => {
+    somaT += b.total; somaA += b.acertos;
+    const t = porTema[b.alvo] || (porTema[b.alvo] = { t: 0, a: 0 });
+    t.t += b.total; t.a += b.acertos;
+  });
+  const geral = somaT > 0 ? somaA / somaT : 0;
+  const K = 20;
+  blocos.forEach(b => {
+    const t = porTema[b.alvo];
+    b.esperado = (t.a - b.acertos + K * geral) / (t.t - b.total + K);
+  });
+
+  // Acumulador: questões, acertos e acertos "esperados" pelo seu normal.
+  const novo = () => ({ q: 0, a: 0, e: 0 });
+  const somar = (acc, b) => { acc.q += b.total; acc.a += b.acertos; acc.e += b.esperado * b.total; };
+  const taxa = acc => acc.q > 0 ? acc.a / acc.q : null;
+  const desvio = acc => acc.q > 0 ? (acc.a - acc.e) / acc.q : null;
+  // z de duas proporções (aproximação; questões de um mesmo bloco não são
+  // independentes, então o volume mínimo de cada seção é conservador).
+  const zDif = (p1, n1, p2, n2) => {
+    if (!(n1 > 0 && n2 > 0)) return 0;
+    const p = (p1 * n1 + p2 * n2) / (n1 + n2);
+    const se = Math.sqrt(Math.max(1e-9, p * (1 - p) * (1 / n1 + 1 / n2)));
+    return (p1 - p2) / se;
+  };
+  const pp = x => x === null ? null : Math.round(x * 1000) / 10;
+
+  // ---- 1. evolução semanal (12 semanas, começando na segunda) ---------------
+  const inicioSemanaAtual = getIsoWeekStart(hoje);
+  const semanas = [];
+  for (let i = 11; i >= 0; i--) {
+    const ini = new Date(inicioSemanaAtual.getTime());
+    ini.setDate(ini.getDate() - 7 * i);
+    semanas.push({ ini, iso: formatDateISO(ini), acc: novo() });
+  }
+  const primeiraSemana = semanas[0].ini.getTime();
+  blocos.forEach(b => {
+    if (b.d.getTime() < primeiraSemana) return;
+    const idx = Math.floor((b.d.getTime() - primeiraSemana) / (7 * DIA_MS) + 1e-6);
+    if (idx >= 0 && idx < semanas.length) somar(semanas[idx].acc, b);
+  });
+  const MIN_SEMANA = 20;
+  const pontos = [];
+  semanas.forEach((s, i) => { if (s.acc.q >= MIN_SEMANA) pontos.push({ x: i, y: taxa(s.acc), yd: desvio(s.acc), w: s.acc.q }); });
+  // Inclinação por mínimos quadrados ponderados pelo volume.
+  const inclinacao = campo => {
+    if (pontos.length < 4) return null;
+    let sw = 0, sx = 0, sy = 0;
+    pontos.forEach(p => { sw += p.w; sx += p.w * p.x; sy += p.w * p[campo]; });
+    const mx = sx / sw, my = sy / sw;
+    let num = 0, den = 0;
+    pontos.forEach(p => { num += p.w * (p.x - mx) * (p[campo] - my); den += p.w * (p.x - mx) * (p.x - mx); });
+    return den > 0 ? num / den : null;
+  };
+  const metade = Math.floor(pontos.length / 2);
+  let tendencia = null;
+  if (pontos.length >= 4) {
+    const ant = novo(), rec = novo();
+    semanas.forEach((s, i) => {
+      if (s.acc.q < MIN_SEMANA) return;
+      const alvoAcc = pontos.findIndex(p => p.x === i) < metade ? ant : rec;
+      alvoAcc.q += s.acc.q; alvoAcc.a += s.acc.a; alvoAcc.e += s.acc.e;
+    });
+    const sAcc = inclinacao('y'), sDes = inclinacao('yd');
+    tendencia = {
+      semanasComDados: pontos.length,
+      ppPorMes: sAcc === null ? null : pp(sAcc * 4.345),
+      ppPorMesNormal: sDes === null ? null : pp(sDes * 4.345),
+      accAntes: pp(taxa(ant)), accDepois: pp(taxa(rec)),
+      desvioAntes: pp(desvio(ant)), desvioDepois: pp(desvio(rec)),
+      z: zDif(taxa(rec), rec.q, taxa(ant), ant.q),
+      zNormal: zDif(geral + desvio(rec), rec.q, geral + desvio(ant), ant.q)
+    };
+  }
+
+  // ---- 2. dias da semana e 3. carga do dia (últimas 12 semanas) ------------
+  const JANELA = 84;
+  const recentes = blocos.filter(b => b.atras >= 0 && b.atras < JANELA);
+  const porData = {};
+  recentes.forEach(b => {
+    const dia = porData[b.iso] || (porData[b.iso] = { d: b.d, acc: novo() });
+    somar(dia.acc, b);
+  });
+  const NOMES = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+  // Conta só os dias desde o primeiro bloco: quem começou há 2 semanas não
+  // "faltou" em 10 das 12 segundas.
+  let primeiroAtras = 0;
+  blocos.forEach(b => { if (b.atras > primeiroAtras) primeiroAtras = b.atras; });
+  const ocorrencias = [0, 0, 0, 0, 0, 0, 0];
+  for (let i = 0; i < Math.min(JANELA, primeiroAtras + 1); i++) {
+    const d = new Date(hoje.getTime());
+    d.setDate(d.getDate() - i);
+    ocorrencias[d.getDay()]++;
+  }
+  const semana = NOMES.map((nome, i) => ({ dia: i, nome, diasAtivos: 0, ocorrencias: ocorrencias[i], acc: novo() }));
+  Object.keys(porData).forEach(k => {
+    const info = porData[k];
+    const s = semana[info.d.getDay()];
+    s.diasAtivos++;
+    s.acc.q += info.acc.q; s.acc.a += info.acc.a; s.acc.e += info.acc.e;
+  });
+  const totalJanela = novo();
+  semana.forEach(s => { totalJanela.q += s.acc.q; totalJanela.a += s.acc.a; totalJanela.e += s.acc.e; });
+  const MIN_DIA = 40, MIN_DIAS_ATIVOS = 3;
+  const diasSemana = semana.map(s => {
+    const resto = { q: totalJanela.q - s.acc.q, a: totalJanela.a - s.acc.a, e: totalJanela.e - s.acc.e };
+    // Compara o desvio do dia com o desvio do resto da semana.
+    const dDia = desvio(s.acc), dResto = desvio(resto);
+    const volumeOk = s.acc.q >= MIN_DIA && s.diasAtivos >= MIN_DIAS_ATIVOS;
+    const z = (volumeOk && resto.q >= MIN_DIA && dDia !== null && dResto !== null)
+      ? zDif(geral + dDia, s.acc.q, geral + dResto, resto.q) : 0;
+    return {
+      dia: s.dia, nome: s.nome,
+      diasAtivos: s.diasAtivos, ocorrencias: s.ocorrencias,
+      questoes: s.acc.q,
+      mediaPorDiaAtivo: s.diasAtivos > 0 ? Math.round(s.acc.q / s.diasAtivos) : 0,
+      acerto: pp(taxa(s.acc)), desvio: pp(dDia), desvioVsResto: (dDia !== null && dResto !== null) ? pp(dDia - dResto) : null,
+      z, volumeOk
+    };
+  });
+
+  const diasComDados = Object.keys(porData).map(k => porData[k]).filter(x => x.acc.q > 0);
+  let carga = null;
+  if (diasComDados.length >= 12) {
+    const ordenados = diasComDados.slice().sort((x, y) => x.acc.q - y.acc.q);
+    const corte = ordenados[Math.floor(ordenados.length * 2 / 3)].acc.q; // terço mais pesado
+    const leves = novo(), pesados = novo();
+    let nLeves = 0, nPesados = 0;
+    ordenados.forEach(x => {
+      const alvoAcc = x.acc.q >= corte ? pesados : leves;
+      if (x.acc.q >= corte) nPesados++; else nLeves++;
+      alvoAcc.q += x.acc.q; alvoAcc.a += x.acc.a; alvoAcc.e += x.acc.e;
+    });
+    if (nLeves >= 4 && nPesados >= 4) {
+      const dl = desvio(leves), dp = desvio(pesados);
+      carga = {
+        corte, diasLeves: nLeves, diasPesados: nPesados,
+        questoesLeves: leves.q, questoesPesados: pesados.q,
+        mediaLeves: Math.round(leves.q / nLeves), mediaPesados: Math.round(pesados.q / nPesados),
+        desvioLeves: pp(dl), desvioPesados: pp(dp), diferenca: pp(dp - dl),
+        z: zDif(geral + dp, pesados.q, geral + dl, leves.q)
+      };
+    }
+  }
+
+  // ---- 4. áreas: últimas 4 semanas x as 8 anteriores ------------------------
+  const porArea = {};
+  recentes.forEach(b => {
+    const a = porArea[b.area] || (porArea[b.area] = { rec: novo(), ant: novo() });
+    somar(b.atras < 28 ? a.rec : a.ant, b);
+  });
+  const MIN_AREA = 25;
+  const areas = Object.keys(porArea).map(nome => {
+    const a = porArea[nome];
+    if (a.rec.q < MIN_AREA || a.ant.q < MIN_AREA) return null;
+    const pr = taxa(a.rec), pa = taxa(a.ant);
+    return {
+      area: nome, accRecente: pp(pr), accAntes: pp(pa), qRecente: a.rec.q, qAntes: a.ant.q,
+      delta: pp(pr - pa), z: zDif(pr, a.rec.q, pa, a.ant.q)
+    };
+  }).filter(Boolean).sort((x, y) => y.delta - x.delta);
+
+  // ---- 5. retenção: acerto por tempo desde a última revisão -----------------
+  const FAIXAS = [
+    { rotulo: 'até 7 dias', min: 0, max: 7 },
+    { rotulo: '8 a 21 dias', min: 8, max: 21 },
+    { rotulo: '22 a 45 dias', min: 22, max: 45 },
+    { rotulo: 'mais de 45 dias', min: 46, max: Infinity }
+  ].map(f => Object.assign(f, { q: 0, a: 0, revisoes: 0 }));
+  (revisaoRows || []).forEach(row => {
+    if (!row || ehRememoracaoRow(row)) return;
+    const d = parseSheetDate(row.data);
+    if (!d || diasAtras(d) > 365) return;
+    const t = safeNumber(row.tDias);
+    const total = Math.max(0, Math.round(safeNumber(row.total)));
+    if (!(t > 0) || total <= 0) return;
+    const f = FAIXAS.find(x => t >= x.min && t <= x.max + 0.999);
+    if (!f) return;
+    f.q += total; f.a += clamp(Math.round(safeNumber(row.acertos)), 0, total); f.revisoes++;
+  });
+  const MIN_FAIXA = 60;
+  const retencao = FAIXAS.map(f => ({
+    rotulo: f.rotulo, revisoes: f.revisoes, questoes: f.q,
+    acerto: f.q > 0 ? pp(f.a / f.q) : null, volumeOk: f.q >= MIN_FAIXA
+  }));
+  const comVolume = FAIXAS.filter(f => f.q >= MIN_FAIXA);
+  let retencaoQueda = null;
+  if (comVolume.length >= 2) {
+    const primeira = comVolume[0], ultima = comVolume[comVolume.length - 1];
+    retencaoQueda = {
+      de: primeira.rotulo, ate: ultima.rotulo,
+      diferenca: pp(ultima.a / ultima.q - primeira.a / primeira.q),
+      z: zDif(ultima.a / ultima.q, ultima.q, primeira.a / primeira.q, primeira.q)
+    };
+  }
+
+  return {
+    acertoGeral: pp(geral),
+    diasDeHistorico: blocos.length ? primeiroAtras + 1 : 0,
+    semanas: semanas.map(s => ({ inicio: s.iso, questoes: s.acc.q, acerto: s.acc.q >= MIN_SEMANA ? pp(taxa(s.acc)) : null, desvio: s.acc.q >= MIN_SEMANA ? pp(desvio(s.acc)) : null })),
+    tendencia,
+    diasSemana,
+    carga,
+    areas,
+    retencao,
+    retencaoQueda
+  };
+}
+
+// ============================================================================
 // PRÉVIA DO DIA E REVISÃO RELÂMPAGO
 // O frontend chamava apiGetTemasHoje e apiGetRevisaoRelampago desde sempre, mas
 // elas não existiam em nenhum arquivo do projeto — daí o erro

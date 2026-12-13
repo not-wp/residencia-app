@@ -1924,6 +1924,52 @@ tr.queue-row.is-hidden td{ background: var(--rust-soft); }
 }
 .report-footer a{ color: var(--ink-faint); text-decoration: underline; }
 
+/* Diagnóstico: evolução, dias da semana, carga e retenção */
+.evo-grafico{ margin: 6px 0 4px; }
+.evo-area{ position: relative; display: flex; align-items: flex-end; gap: 4px; height: 120px; padding-top: 14px; }
+.evo-col{ flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-width: 0; }
+.evo-num{ font-size: 0.62rem; color: var(--ink-faint); font-variant-numeric: tabular-nums; margin-bottom: 2px; }
+.evo-barra{ width: 100%; background: var(--accent); border-radius: 5px 5px 2px 2px; opacity: .88; }
+.evo-barra.vazio{ background: var(--line); opacity: 1; }
+.evo-media{ position: absolute; left: 0; right: 0; border-top: 1px dashed var(--ink-faint); pointer-events: none; z-index: 1; }
+.evo-legenda i{ display: inline-block; width: 14px; border-top: 1px dashed var(--ink-faint); vertical-align: middle; margin-right: 2px; }
+.evo-eixo{ display: flex; justify-content: space-between; font-size: 0.68rem; color: var(--ink-faint); margin-top: 4px; }
+.evo-texto{ font-size: 0.85rem; color: var(--ink); line-height: 1.5; margin-top: 8px; }
+.evo-texto strong{ color: var(--ink); }
+.dias-semana{ display: flex; flex-direction: column; gap: 6px; }
+.dia-linha{ display: grid; grid-template-columns: 34px 1fr 62px 118px; align-items: center; gap: 8px; font-size: 0.8rem; }
+.dia-nome{ font-weight: 700; color: var(--ink); }
+.dia-trilho{ position: relative; height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.dia-trilho::after{ content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--line-strong, var(--ink-faint)); }
+.dia-barra{ position: absolute; top: 0; bottom: 0; border-radius: 999px; background: var(--ink-faint); opacity: .55; }
+.dia-barra.pos{ left: 50%; }
+.dia-barra.neg{ right: 50%; }
+.dia-barra.forte.pos{ background: var(--success); opacity: 1; }
+.dia-barra.forte.neg{ background: var(--rust-strong); opacity: 1; }
+.dia-valor{ text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-soft); font-weight: 600; }
+.dia-valor.pos{ color: var(--success); }
+.dia-valor.neg{ color: var(--rust-strong); }
+.dia-volume{ color: var(--ink-faint); font-size: 0.74rem; text-align: right; font-variant-numeric: tabular-nums; }
+.dia-sem-dado{ grid-column: span 2; color: var(--ink-faint); font-style: italic; font-size: 0.76rem; }
+.carga-kpis{ grid-template-columns: 1fr 1fr; margin-bottom: 0; }
+.area-delta{ font-size: 0.74rem; font-weight: 700; margin-left: 4px; white-space: nowrap; }
+.area-delta.up{ color: var(--success); }
+.area-delta.down{ color: var(--rust-strong); }
+.ret-grade{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.ret-col{ display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.ret-col.vazio{ opacity: .5; }
+.ret-val{ font-weight: 700; font-size: 0.95rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ret-trilho{ position: relative; width: 28px; height: 70px; border-radius: 8px; background: var(--accent-softer, var(--paper-dim)); overflow: hidden; }
+.ret-trilho span{ position: absolute; left: 0; right: 0; bottom: 0; background: var(--accent); border-radius: 8px; }
+.ret-lbl{ font-size: 0.74rem; color: var(--ink-soft); font-weight: 600; }
+.ret-n{ font-size: 0.68rem; color: var(--ink-faint); }
+.report-acoes{ margin: 10px 0 0 18px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+@media (max-width: 640px){
+  .dia-linha{ grid-template-columns: 30px 1fr 56px; }
+  .dia-volume{ grid-column: 2 / 4; text-align: left; margin-top: -4px; }
+  .ret-grade{ gap: 6px; }
+}
+
 @media (max-width: 640px){
   .report-hero{ flex-direction: column; text-align: center; }
   .report-area-grid{ grid-template-columns: 1fr; }
@@ -4296,7 +4342,7 @@ body:has(.modal-overlay.active, .drawer-overlay.active, .sidebar.open) .sina-mos
       <div class="card">
         <span class="eyebrow">Análise pessoal</span>
         <h2>Relatório de Diagnóstico</h2>
-        <p class="helper-text">Reúne seus dados de estudo — acertos, consistência, áreas fortes e pontos de atenção — em um resumo só seu, gerado na hora.</p>
+        <p class="helper-text">Reúne seus dados de estudo em um resumo só seu, gerado na hora: acertos e como evoluem, consistência, seus dias da semana, carga do dia, áreas que subiram ou caíram e quanto você retém com o tempo.</p>
         <button class="btn btn-primary" onclick="gerarDiagnostico()">Gerar meu diagnóstico</button>
       </div>
 
@@ -12864,9 +12910,9 @@ body:has(.modal-overlay.active, .drawer-overlay.active, .sidebar.open) .sina-mos
       `;
       overlay.classList.add('active');
 
-      const collected = { totals: null, stats: [], series: [], sheetInfo: null };
+      const collected = { totals: null, stats: [], series: [], sheetInfo: null, evolucao: null };
       const fetchErrors = [];
-      let pending = 4;
+      let pending = 5;
       function checkDone() {
         pending -= 1;
         if (pending <= 0) {
@@ -12908,6 +12954,194 @@ body:has(.modal-overlay.active, .drawer-overlay.active, .sidebar.open) .sina-mos
         collected.sheetInfo = res;
         checkDone();
       }, function(errMsg) { fetchErrors.push('planilha: ' + errMsg); checkDone(); });
+
+      // Análises de evolução: se falharem, o relatório sai sem elas.
+      run('apiDiagnosticoEvolucao', { __skipOverlay: true }, function(res) {
+        collected.evolucao = res && res.dados ? res.dados : null;
+        checkDone();
+      }, function(errMsg) { console.warn('Diagnóstico de evolução indisponível:', errMsg); checkDone(); });
+    }
+
+    // Seções de evolução do diagnóstico (dados de apiDiagnosticoEvolucao).
+    // Regra: só vira frase o que passa do ruído (|z| ≥ 2; dias da semana, que
+    // são 7 comparações, pedem 2,5) e tem tamanho que importa (≥ 4 pp).
+    function montarDiagnosticoEvolucao(dados) {
+      const out = { html: '', acoes: [] };
+      if (!dados) return out;
+      const fmtPP = v => (v > 0 ? '+' : (v < 0 ? '−' : '')) + Math.abs(v).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' pp';
+      const fmtPct = v => Math.round(v) + '%';
+      const num = v => Math.abs(v).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' pp';
+      const dm = iso => iso.slice(8, 10) + '/' + iso.slice(5, 7);
+      const esc = escapeHtmlPplx;
+      const secoes = [];
+
+      // ---- evolução semanal ----
+      const sem = Array.isArray(dados.semanas) ? dados.semanas : [];
+      const tend = dados.tendencia;
+      if (tend && sem.length) {
+        const valores = sem.filter(x => x.acerto !== null).map(x => x.acerto);
+        const piso = Math.max(0, Math.floor((Math.min.apply(null, valores) - 10) / 10) * 10);
+        const teto = Math.min(100, Math.max(piso + 20, Math.ceil((Math.max.apply(null, valores) + 4) / 10) * 10));
+        const alt = v => Math.max(2, Math.min(100, (v - piso) / (teto - piso) * 100));
+        const barras = sem.map(x => x.acerto === null
+          ? `<div class="evo-col" title="Semana de ${dm(x.inicio)}: pouco volume (${x.questoes} questões)"><span class="evo-barra vazio" style="height:2%"></span></div>`
+          : `<div class="evo-col" title="Semana de ${dm(x.inicio)}: ${fmtPct(x.acerto)} em ${x.questoes} questões"><span class="evo-num">${Math.round(x.acerto)}</span><span class="evo-barra" style="height:${alt(x.acerto).toFixed(1)}%"></span></div>`
+        ).join('');
+        const grafico = `
+          <div class="evo-grafico" role="img" aria-label="Acerto por semana nas últimas 12 semanas">
+            <div class="evo-area">
+              <span class="evo-media" style="bottom:${alt(dados.acertoGeral).toFixed(1)}%"></span>
+              ${barras}
+            </div>
+            <div class="evo-eixo"><span>semana de ${dm(sem[0].inicio)}</span><span class="evo-legenda"><i></i> sua média geral, ${fmtPct(dados.acertoGeral)}</span><span>esta semana</span></div>
+          </div>`;
+        let texto;
+        const melhorou = tend.desvioDepois > tend.desvioAntes;
+        if (Math.abs(tend.zNormal) >= 2 && Math.abs(tend.desvioDepois - tend.desvioAntes) >= 3) {
+          texto = melhorou
+            ? `<strong>Evolução real.</strong> Nas semanas mais recentes você acerta ${num(tend.desvioDepois - tend.desvioAntes)} a mais nos mesmos temas do que na primeira metade do período (de ${fmtPct(tend.accAntes)} para ${fmtPct(tend.accDepois)} no geral).`
+            : `<strong>Queda real.</strong> Nas semanas mais recentes você acerta ${num(tend.desvioDepois - tend.desvioAntes)} a menos nos mesmos temas do que na primeira metade do período (de ${fmtPct(tend.accAntes)} para ${fmtPct(tend.accDepois)} no geral).`;
+          if (!melhorou) out.acoes.push('Seu acerto caiu nos mesmos temas nas últimas semanas. Antes de aumentar o volume, vale reler a teoria dos temas em que você mais errou.');
+        } else if (Math.abs(tend.z) >= 2 && Math.abs(tend.accDepois - tend.accAntes) >= 3) {
+          texto = `O acerto geral foi de ${fmtPct(tend.accAntes)} para ${fmtPct(tend.accDepois)}, mas nos mesmos temas você segue no seu normal: a diferença vem de quais temas caíram em cada semana, não de você ter ${tend.accDepois > tend.accAntes ? 'melhorado' : 'piorado'}.`;
+        } else {
+          texto = `Estável: ${fmtPct(tend.accAntes)} na primeira metade do período e ${fmtPct(tend.accDepois)} na segunda, dentro da variação normal.`;
+        }
+        secoes.push(`
+          <div class="report-section">
+            <div class="report-section-title">Como seu acerto evolui</div>
+            <div class="report-section-subtitle">Acerto por semana, nas últimas 12 semanas. Semanas com menos de 20 questões ficam de fora.</div>
+            ${grafico}
+            <p class="evo-texto">${texto}</p>
+          </div>`);
+      }
+
+      // ---- dias da semana ----
+      const dias = Array.isArray(dados.diasSemana) ? dados.diasSemana : [];
+      if (dias.filter(d => d.volumeOk).length >= 3) {
+        const ordem = [1, 2, 3, 4, 5, 6, 0];
+        const maxAbs = Math.max(6, ...dias.filter(d => d.volumeOk && d.desvioVsResto !== null).map(d => Math.abs(d.desvioVsResto)));
+        const linhas = ordem.map(i => dias.find(d => d.dia === i)).filter(Boolean).map(d => {
+          let barra = '<span class="dia-sem-dado">pouco volume</span>';
+          if (d.volumeOk && d.desvioVsResto !== null) {
+            const larg = Math.min(50, Math.abs(d.desvioVsResto) / maxAbs * 50);
+            const lado = d.desvioVsResto >= 0 ? 'pos' : 'neg';
+            const forte = Math.abs(d.z) >= 2.5 && Math.abs(d.desvioVsResto) >= 4;
+            barra = `<span class="dia-trilho"><span class="dia-barra ${lado}${forte ? ' forte' : ''}" style="width:${larg.toFixed(1)}%"></span></span><span class="dia-valor ${forte ? lado : ''}">${fmtPP(d.desvioVsResto)}</span>`;
+          }
+          return `
+            <div class="dia-linha">
+              <span class="dia-nome">${d.nome.slice(0, 3)}</span>
+              ${barra}
+              <span class="dia-volume">${d.diasAtivos}/${d.ocorrencias} dias · ${d.mediaPorDiaAtivo} q</span>
+            </div>`;
+        }).join('');
+        const fortes = dias.filter(d => d.volumeOk && Math.abs(d.z) >= 2.5 && Math.abs(d.desvioVsResto) >= 4);
+        const pior = fortes.filter(d => d.desvioVsResto < 0).sort((a, b) => a.desvioVsResto - b.desvioVsResto)[0];
+        const melhor = fortes.filter(d => d.desvioVsResto > 0).sort((a, b) => b.desvioVsResto - a.desvioVsResto)[0];
+        const frases = [];
+        if (melhor) frases.push(`<strong>${melhor.nome}</strong> é seu dia mais forte: você acerta ${num(melhor.desvioVsResto)} acima dos outros dias, nos mesmos temas.`);
+        if (pior) {
+          frases.push(`<strong>${pior.nome}</strong> é seu dia mais fraco: você acerta ${num(pior.desvioVsResto)} abaixo dos outros dias, nos mesmos temas.`);
+          out.acoes.push(`${pior.nome} é seu dia de menor rendimento. Nele, prefira revisões curtas e deixe tema novo ou bloco grande para ${melhor ? melhor.nome.toLowerCase() : 'outro dia'}.`);
+        }
+        if (!frases.length) frases.push('Nenhum dia da semana se afasta do seu normal além da variação esperada.');
+        // Dia que quase nunca tem estudo e não é folga fixa: as revisões
+        // agendadas nele acumulam para o dia seguinte.
+        const folgaFixa = (typeof folgasInfo !== 'undefined' && folgasInfo && Array.isArray(folgasInfo.semana)) ? folgasInfo.semana : [];
+        const ausente = (Number(dados.diasDeHistorico) || 0) < 56 ? null : dias.filter(d => d.ocorrencias >= 8 && d.diasAtivos / d.ocorrencias <= 0.25 && folgaFixa.indexOf(d.dia) < 0)
+          .sort((a, b) => a.diasAtivos - b.diasAtivos)[0];
+        if (ausente) {
+          frases.push(`Você estudou em só ${ausente.diasAtivos} de ${ausente.ocorrencias} ${ausente.dia === 0 || ausente.dia === 6 ? ausente.nome.toLowerCase() + 's' : ausente.nome.toLowerCase() + 's-feiras'}.`);
+          out.acoes.push(`Se ${ausente.dia === 0 || ausente.dia === 6 ? (ausente.dia === 0 ? 'domingo' : 'sábado') : ausente.nome.toLowerCase() + '-feira'} é folga de fato, marque em Ajustes → Folgas como folga fixa: assim a Sina para de agendar revisões nesse dia e elas não se acumulam no seguinte.`);
+        }
+        secoes.push(`
+          <div class="report-section">
+            <div class="report-section-title">Seus dias da semana</div>
+            <div class="report-section-subtitle">Acerto de cada dia comparado aos outros dias, já descontando a dificuldade dos temas que caíram nele. Ao lado, em quantos desses dias você estudou e a média de questões. Últimas 12 semanas.</div>
+            <div class="dias-semana">${linhas}</div>
+            <p class="evo-texto">${frases.join(' ')}</p>
+          </div>`);
+      }
+
+      // ---- carga do dia ----
+      const c = dados.carga;
+      if (c) {
+        const forte = Math.abs(c.z) >= 2 && Math.abs(c.diferenca) >= 4;
+        let texto;
+        if (forte && c.diferenca < 0) {
+          texto = `Nos dias com <strong>${c.corte} questões ou mais</strong>, você acerta ${num(c.diferenca)} a menos do que nos dias mais leves, nos mesmos temas.`;
+          out.acoes.push(`Acima de ~${c.corte} questões no dia seu acerto cai. Nos dias cheios, divida em dois blocos com intervalo, ou deixe o excedente para o dia seguinte.`);
+        } else if (forte && c.diferenca > 0) {
+          texto = `Nos dias com ${c.corte} questões ou mais você acerta ${num(c.diferenca)} a mais do que nos dias leves: volume alto não tem pesado para você.`;
+        } else {
+          texto = `Seu acerto nos dias com ${c.corte} questões ou mais é igual ao dos dias leves: o volume atual não está pesando.`;
+        }
+        secoes.push(`
+          <div class="report-section">
+            <div class="report-section-title">Carga do dia</div>
+            <div class="report-section-subtitle">Dias leves contra o terço de dias com mais questões, nas últimas 12 semanas.</div>
+            <div class="report-kpis carga-kpis">
+              <div class="report-kpi"><div class="val">${c.mediaLeves} q</div><div class="lbl">Dia leve típico · ${c.diasLeves} dias</div></div>
+              <div class="report-kpi"><div class="val">${c.mediaPesados} q</div><div class="lbl">Dia cheio típico · ${c.diasPesados} dias</div></div>
+            </div>
+            <p class="evo-texto">${texto}</p>
+          </div>`);
+      }
+
+      // ---- áreas que mais mudaram ----
+      const areas = (Array.isArray(dados.areas) ? dados.areas : []).filter(a => Math.abs(a.z) >= 2 && Math.abs(a.delta) >= 4);
+      if (Array.isArray(dados.areas) && dados.areas.length) {
+        const subiram = areas.filter(a => a.delta > 0).slice(0, 3);
+        const cairam = areas.filter(a => a.delta < 0).sort((a, b) => a.delta - b.delta).slice(0, 3);
+        const card = (a, cls) => `
+          <div class="report-area-card${cls}">
+            <div class="area-name">${esc(a.area)} <span class="area-delta ${a.delta > 0 ? 'up' : 'down'}">${a.delta > 0 ? '▲' : '▼'} ${fmtPP(a.delta)}</span></div>
+            <div class="area-meta">${fmtPct(a.accAntes)} → ${fmtPct(a.accRecente)} · ${a.qRecente} questões nas últimas 4 semanas</div>
+          </div>`;
+        const corpo = (subiram.length || cairam.length)
+          ? `<div class="report-area-grid">${subiram.map(a => card(a, '')).join('')}${cairam.map(a => card(a, ' attention')).join('')}</div>`
+          : `<p class="report-empty">Nenhuma das ${dados.areas.length} áreas com volume mudou além da variação normal entre os dois períodos.</p>`;
+        if (cairam[0]) out.acoes.push(`<strong>${esc(cairam[0].area)}</strong> caiu de ${fmtPct(cairam[0].accAntes)} para ${fmtPct(cairam[0].accRecente)} nas últimas 4 semanas: vale ver quais temas dela puxaram a queda e reler a teoria deles.`);
+        secoes.push(`
+          <div class="report-section">
+            <div class="report-section-title">Áreas que mais mudaram</div>
+            <div class="report-section-subtitle">Acerto das últimas 4 semanas contra as 8 anteriores, em áreas com pelo menos 25 questões em cada período.</div>
+            ${corpo}
+          </div>`);
+      }
+
+      // ---- retenção por intervalo ----
+      const faixas = Array.isArray(dados.retencao) ? dados.retencao : [];
+      if (faixas.filter(f => f.volumeOk).length >= 2) {
+        const cols = faixas.map(f => `
+          <div class="ret-col${f.volumeOk ? '' : ' vazio'}">
+            <div class="ret-val">${f.volumeOk ? fmtPct(f.acerto) : '—'}</div>
+            <div class="ret-trilho"><span style="height:${f.volumeOk ? Math.max(4, f.acerto) : 0}%"></span></div>
+            <div class="ret-lbl">${f.rotulo}</div>
+            <div class="ret-n">${f.revisoes} revisões</div>
+          </div>`).join('');
+        const q = dados.retencaoQueda;
+        let texto = '';
+        if (q && Math.abs(q.z) >= 2 && q.diferenca <= -4) {
+          texto = `Seu acerto cai ${num(q.diferenca)} entre as revisões feitas em ${q.de} e as feitas com ${q.ate}. A Sina usa cada revisão para recalcular o intervalo de cada tema; essa queda mostra por que vale não adiar revisões vencidas.`;
+          out.acoes.push('Revisões feitas muito depois do previsto custam acerto: evite deixar a fila acumular por vários dias.');
+        } else if (q && q.diferenca <= -4) {
+          texto = `Ainda há poucas revisões em cada faixa para afirmar que o acerto cai com o tempo; a diferença atual cabe na variação normal.`;
+        } else if (q) {
+          texto = `Seu acerto se mantém mesmo com intervalos longos (${q.de}: ${fmtPct(faixas.find(f => f.rotulo === q.de).acerto)}; ${q.ate}: ${fmtPct(faixas.find(f => f.rotulo === q.ate).acerto)}). Os temas estão bem fixados para o ritmo atual.`;
+        }
+        secoes.push(`
+          <div class="report-section">
+            <div class="report-section-title">Quanto você retém com o tempo</div>
+            <div class="report-section-subtitle">Acerto nas revisões conforme o tempo desde a revisão anterior do mesmo tema, no último ano.</div>
+            <div class="ret-grade">${cols}</div>
+            ${texto ? `<p class="evo-texto">${texto}</p>` : ''}
+          </div>`);
+      }
+
+      out.html = secoes.join('');
+      return out;
     }
 
     function renderDiagnostico(collected) {
@@ -12956,13 +13190,13 @@ body:has(.modal-overlay.active, .drawer-overlay.active, .sidebar.open) .sina-mos
         });
       });
 
-      const hoje = new Date();
+      const hoje = agoraEstudo();
       hoje.setHours(0, 0, 0, 0);
       const activityDays = [];
       for (let i = 29; i >= 0; i--) {
         const d = new Date(hoje);
         d.setDate(d.getDate() - i);
-        const iso = d.toISOString().slice(0, 10);
+        const iso = isoDataLocal(d);
         activityDays.push({ date: iso, active: activeDates.has(iso), isToday: i === 0 });
       }
       const daysActiveLast30 = activityDays.filter(d => d.active).length;
@@ -12971,7 +13205,7 @@ body:has(.modal-overlay.active, .drawer-overlay.active, .sidebar.open) .sina-mos
       for (let i = 0; i < 90; i++) {
         const d = new Date(hoje);
         d.setDate(d.getDate() - i);
-        const iso = d.toISOString().slice(0, 10);
+        const iso = isoDataLocal(d);
         if (activeDates.has(iso)) {
           streak++;
         } else if (i === 0) {
@@ -12988,7 +13222,7 @@ body:has(.modal-overlay.active, .drawer-overlay.active, .sidebar.open) .sina-mos
       for (let i = 89; i >= 0; i--) {
         const d = new Date(hoje);
         d.setDate(d.getDate() - i);
-        const iso = d.toISOString().slice(0, 10);
+        const iso = isoDataLocal(d);
         if (activeDates.has(iso)) {
           streakCorrente++;
           melhorStreak = Math.max(melhorStreak, streakCorrente);
@@ -13086,6 +13320,8 @@ body:has(.modal-overlay.active, .drawer-overlay.active, .sidebar.open) .sina-mos
         </div>
       `).join('');
 
+      const evo = montarDiagnosticoEvolucao(collected.evolucao);
+
       const focoArea = atencao[0] ? alvoLabel(atencao[0]) : null;
       const forteArea = fortes[0] ? alvoLabel(fortes[0]) : null;
       let recomendacao = '';
@@ -13101,6 +13337,9 @@ body:has(.modal-overlay.active, .drawer-overlay.active, .sidebar.open) .sina-mos
         recomendacao += `Estudar um pouco mais dias por semana, mesmo que pouco, tende a pesar mais que sessões longas e espaçadas.`;
       } else {
         recomendacao += `Sua consistência está ok — pequenos ajustes de foco já devem aparecer no próximo diagnóstico.`;
+      }
+      if (evo.acoes.length) {
+        recomendacao += '<ul class="report-acoes">' + evo.acoes.map(a => `<li>${a}</li>`).join('') + '</ul>';
       }
 
       bodyEl.innerHTML = `
@@ -13143,11 +13382,8 @@ body:has(.modal-overlay.active, .drawer-overlay.active, .sidebar.open) .sina-mos
           <div class="activity-strip">${activityHtml}</div>
         </div>
 
-        <div class="report-section">
-          <div class="report-section-title">Marcos</div>
-          <div class="report-section-subtitle">Conquistados aparecem coloridos — o resto é o próximo objetivo.</div>
-          <div class="badge-grid">${badgesHtml}</div>
-        </div>
+
+        ${evo.html}
 
         <div class="report-section">
           <div class="report-section-title">Pontos fortes</div>
@@ -13164,6 +13400,12 @@ body:has(.modal-overlay.active, .drawer-overlay.active, .sidebar.open) .sina-mos
         <div class="report-section">
           <div class="report-section-title">Cobertura</div>
           ${esquecidasHtml}
+        </div>
+
+        <div class="report-section">
+          <div class="report-section-title">Marcos</div>
+          <div class="report-section-subtitle">Conquistados aparecem coloridos — o resto é o próximo objetivo.</div>
+          <div class="badge-grid">${badgesHtml}</div>
         </div>
 
         <div class="report-recommendation">
