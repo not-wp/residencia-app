@@ -55,6 +55,22 @@ header.topo a{font-weight:700;font-size:.9rem;color:var(--ink-soft);text-decorat
 .como{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:22px;margin-bottom:34px;box-shadow:var(--shadow-sm)}
 .como h3{font-size:1.05rem;font-weight:800;margin-bottom:10px}
 .como ol{padding-left:20px;color:var(--ink-soft);display:grid;gap:6px}
+.sina{margin:6px 0 30px;border-radius:24px;padding:28px 22px;color:#fff;background:linear-gradient(150deg,#2B2580 0%,#4F46E5 55%,#8B5CF6 100%);box-shadow:var(--shadow-accent)}
+.sina .selo{display:inline-block;font-size:.72rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;background:rgba(255,255,255,.16);padding:6px 12px;border-radius:999px}
+.sina h2{font-size:clamp(1.5rem,4.4vw,2.1rem);line-height:1.15;font-weight:800;margin-top:14px;letter-spacing:-.01em}
+.sina p.sub{margin-top:10px;color:rgba(255,255,255,.86);max-width:600px}
+.sina ul{list-style:none;display:grid;gap:10px;margin-top:18px}
+.sina li{display:flex;gap:10px;align-items:flex-start;background:rgba(255,255,255,.1);border-radius:var(--r-md);padding:11px 13px;font-weight:600;font-size:.95rem}
+.sina li b{flex:none;width:22px;height:22px;border-radius:50%;background:#fff;color:#4F46E5;display:grid;place-items:center;font-size:.8rem}
+.sina .comp{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px;font-size:.86rem}
+.sina .comp div{border-radius:var(--r-md);padding:12px}
+.sina .comp .fixo{background:rgba(0,0,0,.18);color:rgba(255,255,255,.75)}
+.sina .comp .s{background:#fff;color:var(--ink)}
+.sina .comp strong{display:block;font-size:.78rem;letter-spacing:.05em;text-transform:uppercase;margin-bottom:4px}
+.sina .comp .s strong{color:#4F46E5}
+.sina a.cta{display:flex;justify-content:center;margin-top:20px;padding:15px 20px;border-radius:var(--r-md);background:#fff;color:#3730A3;font-weight:800;text-decoration:none;font-size:1.02rem}
+.sina .nota{text-align:center;margin-top:10px;font-size:.82rem;color:rgba(255,255,255,.75)}
+.sina a.ver{color:#fff;font-weight:700}
 footer{padding:0 0 40px;color:var(--ink-faint);font-size:.82rem;text-align:center}
 </style>
 </head>
@@ -72,6 +88,23 @@ footer{padding:0 0 40px;color:var(--ink-faint);font-size:.82rem;text-align:cente
   </section>
 
   <section class="lista" id="lista"><p class="vazio">Carregando os baralhos…</p></section>
+
+  <section class="sina" id="sina">
+    <span class="selo">Conheça a Sina</span>
+    <h2>Flashcard ajuda. Mas o que decide a prova é revisar no dia certo.</h2>
+    <p class="sub">A <b>Sina</b> é uma plataforma de revisão espaçada para residência médica. Ela calcula quando cada tema precisa voltar a partir do <b>seu acerto</b>, e não de uma tabela igual pra todo mundo.</p>
+    <ul>
+      <li><b>✓</b>Lista do dia com mais questões onde o risco de esquecer é maior</li>
+      <li><b>✓</b>Funciona com o banco de questões e as aulas que você já usa</li>
+      <li><b>✓</b>Se ajusta sozinha toda semana, a partir dos seus números</li>
+    </ul>
+    <div class="comp">
+      <div class="fixo"><strong>Revisão fixa 1‑7‑30</strong>Tema fácil e tema difícil no mesmo ritmo. Atrasou? A tabela não sabe.</div>
+      <div class="s"><strong>Sina</strong>Intervalo de cada tema pelo seu acerto. Recalcula tudo quando você atrasa.</div>
+    </div>
+    <a class="cta" href="/espera?utm_source=flashcards&amp;utm_medium=site#lista">Quero entrar na lista de espera</a>
+    <p class="nota">Acesso por convite, por ordem de inscrição. <a class="ver" href="/espera?utm_source=flashcards&amp;utm_medium=site#por-dentro">Ver a Sina por dentro</a></p>
+  </section>
 
   <section class="como">
     <h3>Como abrir no Anki</h3>
