@@ -26,3 +26,9 @@ Para mudar a lógica, edite `gas/Code.gs` como sempre e faça commit: a Vercel p
 ## E-mails de convite
 
 Modelos em `supabase/email-convite.html` e `supabase/email-recuperar-senha.html` (colar em Authentication → Emails → Templates). Para enviar a qualquer e-mail, configure um SMTP próprio em Authentication → Emails → SMTP Settings.
+
+## Flashcards (página /flashcards)
+
+Cada conteúdo do @sina.estudos vira `flashcards/fontes/<slug>.json` (5 a 10 cartões). Depois rode
+`pip install genanki && python3 scripts/gerar_flashcards.py`: ele gera `public/flashcards/<slug>.apkg`
+e atualiza `public/flashcards/index.json`, que a página lê. Commit e push publicam.

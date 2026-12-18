@@ -1,0 +1,50 @@
+{
+  "slug": "falencias-medulares-hereditarias",
+  "titulo": "Falências medulares hereditárias",
+  "area": "Pediatria · Hematologia",
+  "data": "2026-12-07",
+  "post": "Carrossel e reel da semana de 7/12 (Shwachman-Diamond)",
+  "fontes": "GeneReviews (NCBI Bookshelf)",
+  "cartoes": [
+    {
+      "frente": "Criança com aplasia medular: o que afastar antes de tratar como anemia aplásica adquirida? Por quê?",
+      "verso": "As falências medulares hereditárias (Fanconi, Diamond-Blackfan, disceratose congênita, Shwachman-Diamond).",
+      "extra": "A imunossupressão não resolve a forma hereditária, e o irmão doador pode ter a mesma doença."
+    },
+    {
+      "frente": "Pancitopenia entre 5 e 10 anos + polegar malformado e manchas café com leite. Qual a hipótese e o exame que confirma?",
+      "verso": "Anemia de Fanconi. Confirma com teste de quebras cromossômicas (sangue exposto a DEB ou mitomicina C).",
+      "extra": "Falha no reparo do DNA. Cerca de 1 em cada 3 não tem malformação: exame físico normal não descarta."
+    },
+    {
+      "frente": "Anemia de Fanconi: quais cânceres a prova cobra?",
+      "verso": "Leucemia mieloide e carcinoma espinocelular de cabeça, pescoço e região anogenital.",
+      "extra": "No transplante, condicionamento reduzido: sensibilidade extrema a quimioterapia e radiação."
+    },
+    {
+      "frente": "Lactente com anemia macrocítica, reticulócitos baixos, leucócitos e plaquetas normais. Hipótese?",
+      "verso": "Anemia de Diamond-Blackfan (aplasia eritroide pura).",
+      "extra": "Defeito no ribossomo (RPS19 é o gene mais comum). Pistas: HbF alta, ADA eritrocitária alta, polegar trifalangeano."
+    },
+    {
+      "frente": "Diamond-Blackfan x eritroblastopenia transitória da infância: como diferenciar?",
+      "verso": "Diamond-Blackfan: menor de 1 ano, macrocítica, HbF e ADA altas, persiste. Eritroblastopenia transitória: 1 a 4 anos, normocítica, HbF e ADA normais, pós-viral e some sozinha.",
+      "extra": ""
+    },
+    {
+      "frente": "Qual a tríade mucocutânea da disceratose congênita?",
+      "verso": "Unhas distróficas, pigmentação reticulada da pele (pescoço e tórax) e leucoplasia oral.",
+      "extra": "Telômeros curtos: tecidos de renovação rápida falham (medula, fibrose pulmonar, cirrose). A tríade pode vir depois da aplasia."
+    },
+    {
+      "frente": "Neutropenia + esteatorreia com teste do suor normal. Hipótese e exames?",
+      "verso": "Síndrome de Shwachman-Diamond. Elastase fecal baixa e gene SBDS.",
+      "extra": "Pâncreas vira gordura, medula falha (neutropenia intermitente) e displasia metafisária. Na fibrose cística o cloreto no suor é alto."
+    },
+    {
+      "frente": "Qual o único tratamento que cura a aplasia nas falências medulares hereditárias, e o que ele não corrige?",
+      "verso": "Transplante de medula óssea. Não corrige as malformações nem o risco de tumores sólidos.",
+      "extra": "Teste o irmão antes de doar. Específicos: Diamond-Blackfan, corticoide (após 1 ano) ou transfusão; Shwachman-Diamond, enzimas pancreáticas e vitaminas A, D, E, K."
+    }
+  ]
+}
