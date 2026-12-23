@@ -116,10 +116,12 @@ async function minhasPastas(sb) {
     ({ data, error } = await sb.rpc('receitas_minhas_pastas'));
     if (error) { if (!/receitas_minhas_pastas/.test(error.message)) console.error('receitas comunidades', error.message); return []; }
   }
-  const lista = (data || []).map(p => ({ id: p.id, nome: p.nome, papel: p.papel, pessoas: p.pessoas == null ? null : Number(p.pessoas) }));
+  const lista = (data || []).map(p => ({ id: p.id, nome: p.nome, papel: p.papel, pessoas: p.pessoas == null ? null : Number(p.pessoas), cor: corValida(p.cor) }));
   lista.abertas = abertas;
   return lista;
 }
+const CORES_COMUNIDADE = ['verde', 'azul', 'roxo', 'rosa', 'vermelho', 'laranja', 'amarelo', 'cinza'];
+const corValida = c => CORES_COMUNIDADE.includes(c) ? c : 'verde';
 const podeEditarPasta = p => !!p && (p.papel === 'editor' || p.papel === 'admin');
 
 // Em que outras comunidades cada modelo aparece (além da de origem, pasta_id).
@@ -160,8 +162,8 @@ async function meusModelos(sb, pastasJa) {
     return {
       id: m.id, nome: m.nome, texto: m.texto, exigeCPF: m.exige_cpf, exigeEnd: m.exige_end,
       tamanho: m.tamanho, vias: m.vias || 1, viasLayout: m.vias_layout || 'lado', chave: m.chave || null,
-      pastaId: m.pasta_id || null, pasta: primeira ? primeira.nome : null,
-      comunidadeIds: ids, comunidades: ids.map(id => porId.get(id).nome), tambemEm,
+      pastaId: m.pasta_id || null, pasta: primeira ? primeira.nome : null, cor: primeira ? primeira.cor : null,
+      comunidadeIds: ids, comunidades: ids.map(id => porId.get(id).nome), cores: ids.map(id => porId.get(id).cor), tambemEm,
       podeEditar: m.pasta_id ? podeEditarPasta(origem) : true
     };
   }).filter(m => !m.pastaId || m.comunidadeIds.length); // comunidade que não enxergo mais: fora
@@ -409,6 +411,28 @@ async function criarPasta(sb, usuario, nome) {
   return { id: data.id };
 }
 
+// cor da tag e exclusão da comunidade: só quem administra (o banco confere)
+const SQL_NOVO = 'Para isso, rode antes no Supabase o SQL receitas-comunidade-cor-excluir.sql.';
+function erroDaComunidade(error, fnBanco) {
+  const m = String(error.message || '');
+  if (new RegExp(fnBanco).test(m)) return erroDeValidacao(SQL_NOVO);
+  if (/só quem administra|não encontrada/.test(m)) return erroDeValidacao(m.charAt(0).toUpperCase() + m.slice(1) + '.');
+  return new Error(m);
+}
+async function corComunidade(sb, o) {
+  o = o || {};
+  if (!CORES_COMUNIDADE.includes(o.cor)) throw erroDeValidacao('Cor inválida.');
+  const { error } = await sb.rpc('receitas_cor_comunidade', { p_pasta: String(o.pastaId || ''), p_cor: o.cor });
+  if (error) throw erroDaComunidade(error, 'receitas_cor_comunidade');
+  return { ok: true };
+}
+async function excluirComunidade(sb, o) {
+  o = o || {};
+  const { data, error } = await sb.rpc('receitas_excluir_comunidade', { p_pasta: String(o.pastaId || ''), p_guardar: o.guardar !== false });
+  if (error) throw erroDaComunidade(error, 'receitas_excluir_comunidade');
+  return data || {};
+}
+
 function logoValida(url) {
   if (url == null || url === '') return null;
   url = String(url);
@@ -594,7 +618,8 @@ async function executar(fn, args, c) {
   if (fn === 'buscarCID11') return chamarAppsScript('buscarCID11', args.slice(0, 1));
   if (fn === 'listarReceitas') {
     const todos = await meusModelos(sb);
-    return soReceitas(todos).map(m => ({ nome: m.rotulo, exigeCPF: m.exigeCPF, exigeEnd: m.exigeEnd, proprio: true, grupo: m.pasta || undefined }));
+    return soReceitas(todos).map(m => ({ nome: m.rotulo, exigeCPF: m.exigeCPF, exigeEnd: m.exigeEnd, proprio: true, grupo: m.pasta || undefined, cor: m.cor || undefined,
+      comunidades: m.comunidades || [], cores: m.cores || [] }));
   }
   if (fn === 'listarExigenciasDocumentos') {
     const todos = await meusModelos(sb).catch(() => []);
@@ -622,6 +647,8 @@ async function executar(fn, args, c) {
   }
   if (fn === 'salvarModelo') return salvarModelo(sb, usuario, args[0]);
   if (fn === 'comunidadesDoModelo') return comunidadesDoModelo(sb, args[0]);
+  if (fn === 'corComunidade') return corComunidade(sb, args[0]);
+  if (fn === 'excluirComunidade') return excluirComunidade(sb, args[0]);
   if (fn === 'apagarModelo') return apagarModelo(sb, usuario, args[0]);
   if (fn === 'moverParaPasta') return moverParaPasta(sb, usuario, args[0]);
   if (fn === 'listarMembros') return listarMembros(sb, args[0]);

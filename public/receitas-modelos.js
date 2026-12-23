@@ -198,6 +198,18 @@
   .mm-tambem-opcoes label:has(input:disabled){opacity:.6;cursor:default}
   .mm-tambem-opcoes input{accent-color:#10b981;margin:0}
   .mm-tambem #mmTambemSalvar{margin-top:8px}
+.mm-avatar[class*="cor-"]{background:var(--cc-bg);color:var(--cc-txt)}
+  .mm-ponto{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--cc-forte)}
+  .mm-com-ajustes{margin-top:12px;padding-top:12px;border-top:1px solid var(--stroke)}
+  .mm-aj-tit{font-weight:800;font-size:13px;margin-bottom:8px}
+  .mm-cores{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+  .mm-cor{appearance:none;cursor:pointer;width:30px;height:30px;border-radius:50%;border:3px solid var(--card,#fff);background:var(--cc-forte);box-shadow:0 0 0 1px var(--stroke)}
+  .mm-cor[aria-pressed="true"]{box-shadow:0 0 0 2px var(--cc-forte)}
+  .mm-cores .req-badge{margin-left:6px}
+  .mm-perigo{padding:12px;border:1px solid rgba(239,68,68,.35);border-radius:14px;background:rgba(239,68,68,.04)}
+  .mm-perigo ul{margin:6px 0 10px 18px;padding:0;font-size:13px;color:var(--muted)}
+  .mm-guardar{display:flex;gap:8px;align-items:flex-start;font-size:13px;font-weight:600;margin-bottom:6px}
+  .mm-pagina .btn-perigo{background:var(--danger,#dc2626);color:#fff}
   .mm-com-topo{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
   .mm-com-topo > div{flex:1;min-width:240px}
   .mm-com-tit{display:block;font-weight:800;font-size:16px;margin-bottom:4px}
@@ -302,6 +314,12 @@
       if (mv) { moverTodas(mv.getAttribute('data-mover')); return; }
       const ver = ev.target.closest('[data-ver-pasta]');
       if (ver) { filtro = ver.getAttribute('data-ver-pasta'); location.hash = 'modelos'; desenharLista(); return; }
+      const aj = ev.target.closest('[data-ajustes]');
+      if (aj) { const id = aj.getAttribute('data-ajustes'); if (abertosAjustes.has(id)) abertosAjustes.delete(id); else abertosAjustes.add(id); desenharPastas(); return; }
+      const cor = ev.target.closest('[data-cor]');
+      if (cor) { mudarCor(cor.closest('.mm-com').getAttribute('data-pasta'), cor.getAttribute('data-cor')); return; }
+      const ex = ev.target.closest('[data-excluir]');
+      if (ex) { excluirComunidade(ex.getAttribute('data-excluir'), ex); return; }
       const pe = ev.target.closest('[data-pessoas]');
       if (pe) { abrirPessoas(pe.getAttribute('data-pessoas')); return; }
       acaoPessoas(ev);
@@ -421,7 +439,7 @@
 
   function selos(m) {
     return (m.exigeCPF ? '<span class="req-badge">CPF</span>' : '') + (m.exigeEnd ? '<span class="req-badge end">END</span>' : '') +
-      ((m.comunidades && m.comunidades.length) ? m.comunidades.map(n => '<span class="req-badge pasta">' + escapeHtml(n) + '</span>').join('')
+      ((m.comunidades && m.comunidades.length) ? m.comunidades.map((n, i) => '<span class="req-badge pasta cor-' + escapeHtml(corDa({ cor: (m.cores || [])[i] })) + '">' + escapeHtml(n) + '</span>').join('')
         : (m.pasta ? '<span class="req-badge pasta">' + escapeHtml(m.pasta) + '</span>' : '<span class="req-badge meu">MEU</span>'));
   }
   function linhaModelo(m) {
@@ -452,21 +470,21 @@
     // filtros: Todas / Minhas / cada pasta, e a busca pelo nome
     if (filtro !== 'todas' && filtro !== 'minhas' && !pastas.some(p => p.id === filtro)) filtro = 'todas';
     const opcoes = [['todas', 'Todas', receitas.length], ['minhas', 'Minhas', minhas.length]]
-      .concat(pastas.map(p => [p.id, p.nome, receitas.filter(m => naComunidade(m, p.id)).length]));
+      .concat(pastas.map(p => [p.id, p.nome, receitas.filter(m => naComunidade(m, p.id)).length, corDa(p)]));
     $('mmFiltros').innerHTML = opcoes.length > 2 || minhas.length !== receitas.length
-      ? opcoes.map(([v, t, n]) => `<button type="button" data-filtro="${escapeHtml(v)}" aria-pressed="${v === filtro}">${escapeHtml(t)} · ${n}</button>`).join('')
+      ? opcoes.map(([v, t, n, cor]) => `<button type="button" data-filtro="${escapeHtml(v)}" aria-pressed="${v === filtro}">${cor ? '<span class="mm-ponto cor-' + escapeHtml(cor) + '"></span> ' : ''}${escapeHtml(t)} · ${n}</button>`).join('')
       : '';
     const q = normaliza($('mmBusca').value);
     const casa = m => !q || normaliza(m.nome).includes(q);
     const grupos = [{ id: 'minhas', titulo: 'Minhas receitas', dica: 'só você vê', itens: minhas, vazio: 'Você ainda não criou nenhuma receita sua. Toque em "+ Nova receita".' }]
-      .concat(pastas.map(p => ({ id: p.id, titulo: p.nome, dica: PAPEL_TXT[p.papel] || '', itens: receitas.filter(m => filtro === p.id ? naComunidade(m, p.id) : primeiraComunidade(m) === p.id), vazio: 'Nenhuma receita nesta comunidade ainda.' })))
+      .concat(pastas.map(p => ({ id: p.id, cor: corDa(p), titulo: p.nome, dica: PAPEL_TXT[p.papel] || '', itens: receitas.filter(m => filtro === p.id ? naComunidade(m, p.id) : primeiraComunidade(m) === p.id), vazio: 'Nenhuma receita nesta comunidade ainda.' })))
       .filter(g => filtro === 'todas' || g.id === filtro);
     const html = grupos.map(g => {
       const itens = g.itens.filter(casa);
       if (q && !itens.length) return '';
       return `
       <div class="mm-grupo">
-        <div class="mm-grupo-tit">${escapeHtml(g.titulo)} <span class="tiny">${escapeHtml(g.dica)} · ${g.itens.length}</span></div>
+        <div class="mm-grupo-tit">${g.cor ? '<span class="mm-ponto cor-' + escapeHtml(g.cor) + '"></span>' : ''}${escapeHtml(g.titulo)} <span class="tiny">${escapeHtml(g.dica)} · ${g.itens.length}</span></div>
         <div class="mm-itens">${itens.length ? itens.map(linhaModelo).join('') : '<div class="list-empty">' + g.vazio + '</div>'}</div>
       </div>`;
     }).join('');
@@ -500,7 +518,7 @@
       const aberta = admin && abertasPessoas.has(p.id);
       return `<div class="mm-com" data-pasta="${escapeHtml(p.id)}">
         <div class="mm-com-cab">
-          <span class="mm-avatar" style="${corDe(p.nome)}" aria-hidden="true">${escapeHtml(iniciais(p.nome))}</span>
+          <span class="mm-avatar cor-${escapeHtml(corDa(p))}" aria-hidden="true">${escapeHtml(iniciais(p.nome))}</span>
           <div class="mm-com-info"><b>${escapeHtml(p.nome)}</b>
             <span class="tiny"><span class="mm-papel">${escapeHtml(PAPEL_NOME[p.papel] || '')}</span>${escapeHtml(info.join(' · '))}</span></div>
         </div>
@@ -508,7 +526,9 @@
           <button type="button" class="btn-inline btn-ghost btn-mini" data-ver-pasta="${escapeHtml(p.id)}">Ver modelos</button>
           ${admin ? `<button type="button" class="btn-inline btn-ghost btn-mini" data-pessoas="${escapeHtml(p.id)}" aria-expanded="${aberta}">${aberta ? 'Fechar pessoas' : 'Pessoas e convites'}</button>` : ''}
           ${podeEditarPasta(p) && temMinhas ? `<button type="button" class="btn-inline btn-ghost btn-mini" data-mover="${escapeHtml(p.id)}">Mover as minhas para cá</button>` : ''}
+          ${admin ? `<button type="button" class="btn-inline btn-ghost btn-mini" data-ajustes="${escapeHtml(p.id)}" aria-expanded="${abertosAjustes.has(p.id)}">${abertosAjustes.has(p.id) ? 'Fechar ajustes' : 'Cor e exclusão'}</button>` : ''}
         </div>
+        ${admin && abertosAjustes.has(p.id) ? painelAjustes(p) : ''}
         ${admin ? `<div class="mm-com-pessoas"${aberta ? '' : ' hidden'}>
           <div class="mm-lista-pessoas"><div class="list-empty">Carregando…</div></div>
           <div class="mm-convite">
@@ -522,6 +542,84 @@
       </div>`;
     }).join('') : `<div class="list-empty" style="margin-top:14px">Você ainda não está em nenhuma comunidade.${podeCriar ? ' Crie uma para o seu grupo ou peça para alguém te convidar.' : ' Peça para quem administra a comunidade do seu grupo te convidar.'}</div>`;
     pastas.forEach(p => { if (p.papel === 'admin' && abertasPessoas.has(p.id)) carregarPessoas(p.id); });
+  }
+  // ---- ajustes da comunidade (quem administra): cor da tag e excluir ----
+  const CORES = [['verde', 'Verde'], ['azul', 'Azul'], ['roxo', 'Roxo'], ['rosa', 'Rosa'], ['vermelho', 'Vermelho'], ['laranja', 'Laranja'], ['amarelo', 'Amarelo'], ['cinza', 'Cinza']];
+  function corDa(p) { return p && CORES.some(c => c[0] === p.cor) ? p.cor : 'verde'; }
+  const abertosAjustes = new Set();
+  function resumoExclusao(p) {
+    const origem = modelos.filter(m => m.pastaId === p.id);
+    const soAqui = origem.filter(m => !(m.tambemEm || []).some(id => id !== p.id));
+    return {
+      soAqui: soAqui.length,
+      emOutras: origem.length - soAqui.length,
+      deFora: modelos.filter(m => m.pastaId !== p.id && (m.tambemEm || []).includes(p.id)).length
+    };
+  }
+  const plural = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
+  function painelAjustes(p) {
+    const r = resumoExclusao(p);
+    const itens = [];
+    if (r.emOutras) itens.push(`${plural(r.emOutras, 'modelo que também está em outra comunidade continua', 'modelos que também estão em outra comunidade continuam')} lá.`);
+    if (r.deFora) itens.push(`${plural(r.deFora, 'modelo de outra comunidade deixa', 'modelos de outras comunidades deixam')} de aparecer aqui (${r.deFora === 1 ? 'continua na comunidade dele' : 'continuam na comunidade deles'}).`);
+    if (p.pessoas) itens.push(`${plural(p.pessoas, 'pessoa sai', 'pessoas saem')} da comunidade. Quem só entrava nas receitas por ela perde o acesso.`);
+    return `<div class="mm-com-ajustes">
+      <div class="mm-aj-tit">Cor da tag</div>
+      <div class="mm-cores" role="group" aria-label="Cor da tag">${CORES.map(([c, n]) =>
+        `<button type="button" class="mm-cor cor-${c}" data-cor="${c}" aria-pressed="${corDa(p) === c}" title="${n}" aria-label="${n}"></button>`).join('')}
+        <span class="req-badge pasta cor-${escapeHtml(corDa(p))}">${escapeHtml(p.nome)}</span></div>
+      <div class="mm-perigo">
+        <div class="mm-aj-tit">Excluir comunidade</div>
+        ${r.soAqui ? `<label class="mm-guardar"><input type="checkbox" data-guardar checked> Guardar em Minhas receitas ${plural(r.soAqui, 'o modelo que só está', 'os ' + r.soAqui + ' modelos que só estão').replace(/^\d+ /, '')} aqui (sem isso, ${r.soAqui === 1 ? 'ele é apagado' : 'eles são apagados'})</label>` : ''}
+        ${itens.length ? '<ul>' + itens.map(t => '<li>' + escapeHtml(t) + '</li>').join('') + '</ul>' : ''}
+        <button type="button" class="btn-inline btn-perigo btn-mini" data-excluir="${escapeHtml(p.id)}">Excluir comunidade</button>
+        <div class="tiny mm-erro-txt mm-aj-msg"></div>
+      </div>
+    </div>`;
+  }
+  async function mudarCor(pastaId, cor, caixa) {
+    const p = pastas.find(x => x.id === pastaId);
+    if (!p || p.cor === cor) return;
+    const antes = p.cor;
+    p.cor = cor; desenharPastas();
+    try {
+      await chamar('corComunidade', { pastaId, cor });
+      await carregar();
+      if (window.carregarReceitas) window.carregarReceitas();
+    } catch (e) {
+      p.cor = antes; desenharPastas();
+      const msg = caixaPasta(pastaId) && caixaPasta(pastaId).querySelector('.mm-aj-msg');
+      if (msg) msg.textContent = msgErro(e); else toast(msgErro(e));
+    }
+  }
+  async function excluirComunidade(pastaId, btn) {
+    const p = pastas.find(x => x.id === pastaId);
+    if (!p) return;
+    const caixa = caixaPasta(pastaId);
+    const marca = caixa && caixa.querySelector('[data-guardar]');
+    const guardar = !marca || marca.checked;
+    const r = resumoExclusao(p);
+    const aviso = 'Excluir a comunidade "' + p.nome + '"? Não dá para desfazer.' +
+      (r.soAqui ? '\n\n' + plural(r.soAqui, 'modelo só daqui', 'modelos só daqui') + (guardar ? ' vão para Minhas receitas.' : ' serão APAGADOS.') : '');
+    if (!window.confirm(aviso)) return;
+    btn.disabled = true;
+    try {
+      const res = await chamar('excluirComunidade', { pastaId, guardar });
+      abertosAjustes.delete(pastaId); abertasPessoas.delete(pastaId);
+      if (filtro === pastaId) filtro = 'todas';
+      const partes = [];
+      if (res.guardados) partes.push(plural(res.guardados, 'modelo foi', 'modelos foram') + ' para Minhas receitas');
+      if (res.ficaram) partes.push(plural(res.ficaram, 'continua', 'continuam') + ' em outra comunidade');
+      if (res.apagados) partes.push(plural(res.apagados, 'apagado', 'apagados'));
+      toast('Comunidade excluída' + (partes.length ? ': ' + partes.join(', ') : ''));
+      await carregar();
+      if (window.carregarReceitas) window.carregarReceitas();
+      if (window.carregarDocs) window.carregarDocs();
+    } catch (e) {
+      btn.disabled = false;
+      const msg = caixa && caixa.querySelector('.mm-aj-msg');
+      if (msg) msg.textContent = msgErro(e); else toast(msgErro(e));
+    }
   }
   function abrirPessoas(id) {
     if (abertasPessoas.has(id)) abertasPessoas.delete(id); else abertasPessoas.add(id);

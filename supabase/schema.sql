@@ -654,22 +654,7 @@ $$;
 revoke execute on function public.receitas_criar_comunidade(text) from public, anon;
 grant execute on function public.receitas_criar_comunidade(text) to authenticated;
 
--- comunidades da pessoa, com papel e quantas pessoas tem
-create or replace function public.receitas_minhas_comunidades()
-returns table (id uuid, nome text, papel text, pessoas int)
-language sql
-stable
-security definer
-set search_path = public
-as $$
-  select p.id, p.nome, public.receitas_papel(p.id),
-         (select count(*)::int from public.receitas_membros m where m.pasta_id = p.id)
-    from public.receitas_pastas p
-   where public.receitas_papel(p.id) is not null
-   order by p.nome;
-$$;
-revoke execute on function public.receitas_minhas_comunidades() from public, anon;
-grant execute on function public.receitas_minhas_comunidades() to authenticated;
+-- receitas_minhas_comunidades(): mais abaixo, junto com a cor da comunidade
 
 
 -- Um modelo em mais de uma comunidade (ex.: atestado e encaminhamento da Cirurgia Geral
@@ -734,6 +719,116 @@ create policy receitas_modelos_ver on public.receitas_modelos for select to auth
     (pasta_id is null and user_id = auth.uid())
     or public.receitas_papel(pasta_id) is not null
     or public.receitas_ve_compartilhado(id)));
+
+
+-- Cor da tag da comunidade e exclusão da comunidade (só quem administra a comunidade).
+-- Ao excluir: modelo que também está em outra comunidade continua lá (passa a ter
+-- origem na outra); modelo só desta comunidade vai para a conta de quem excluiu
+-- (ou é apagado, se a pessoa escolher). Pode rodar de novo sem quebrar.
+-- Depende de receitas-comunidades.sql e receitas-modelo-varias-comunidades.sql.
+
+alter table public.receitas_pastas add column if not exists cor text not null default 'verde';
+alter table public.receitas_pastas drop constraint if exists receitas_pastas_cor;
+alter table public.receitas_pastas add constraint receitas_pastas_cor
+  check (cor in ('verde', 'azul', 'roxo', 'rosa', 'vermelho', 'laranja', 'amarelo', 'cinza'));
+
+-- comunidades da pessoa, agora com a cor
+drop function if exists public.receitas_minhas_comunidades();
+create function public.receitas_minhas_comunidades()
+returns table (id uuid, nome text, papel text, pessoas int, cor text)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select p.id, p.nome, public.receitas_papel(p.id),
+         (select count(*)::int from public.receitas_membros m where m.pasta_id = p.id), p.cor
+    from public.receitas_pastas p
+   where public.receitas_papel(p.id) is not null
+   order by p.nome;
+$$;
+revoke execute on function public.receitas_minhas_comunidades() from public, anon;
+grant execute on function public.receitas_minhas_comunidades() to authenticated;
+
+create or replace function public.receitas_cor_comunidade(p_pasta uuid, p_cor text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if public.receitas_papel(p_pasta) is distinct from 'admin' then
+    raise exception 'só quem administra a comunidade muda a cor';
+  end if;
+  update public.receitas_pastas set cor = p_cor where id = p_pasta;
+end;
+$$;
+revoke execute on function public.receitas_cor_comunidade(uuid, text) from public, anon;
+grant execute on function public.receitas_cor_comunidade(uuid, text) to authenticated;
+
+create or replace function public.receitas_excluir_comunidade(p_pasta uuid, p_guardar boolean default true)
+returns json
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_nome text;
+  m record;
+  v_nova uuid;
+  v_ficaram int := 0;
+  v_guardados int := 0;
+  v_apagados int := 0;
+  v_nome_novo text;
+begin
+  select nome into v_nome from public.receitas_pastas where id = p_pasta;
+  if v_nome is null then raise exception 'comunidade não encontrada'; end if;
+  if public.receitas_papel(p_pasta) is distinct from 'admin' then
+    raise exception 'só quem administra a comunidade pode excluí-la';
+  end if;
+
+  for m in select * from public.receitas_modelos where pasta_id = p_pasta loop
+    -- também está em outra comunidade: a origem passa para ela, e ele continua lá
+    select c.pasta_id into v_nova
+      from public.receitas_modelo_comunidades c
+      join public.receitas_pastas p on p.id = c.pasta_id
+     where c.modelo_id = m.id and c.pasta_id <> p_pasta
+       and not exists (select 1 from public.receitas_modelos x
+                        where x.pasta_id = c.pasta_id and x.id <> m.id
+                          and (x.nome = m.nome or (m.chave is not null and x.chave = m.chave)))
+     order by p.nome limit 1;
+    if v_nova is not null then
+      delete from public.receitas_modelo_comunidades where modelo_id = m.id and pasta_id = v_nova;
+      update public.receitas_modelos set pasta_id = v_nova where id = m.id;
+      v_ficaram := v_ficaram + 1;
+    elsif p_guardar then
+      -- só desta comunidade: vai para a conta de quem exclui
+      delete from public.receitas_modelo_comunidades where modelo_id = m.id;
+      if m.chave is not null and exists (select 1 from public.receitas_modelos x
+            where x.pasta_id is null and x.user_id = auth.uid() and x.chave = m.chave) then
+        delete from public.receitas_modelos where id = m.id;  -- você já tem esse documento
+        v_apagados := v_apagados + 1;
+      else
+        v_nome_novo := m.nome;
+        if exists (select 1 from public.receitas_modelos x
+                    where x.pasta_id is null and x.user_id = auth.uid() and x.nome = m.nome) then
+          v_nome_novo := left(m.nome || ' · ' || v_nome, 120);
+        end if;
+        update public.receitas_modelos set pasta_id = null, user_id = auth.uid(), nome = v_nome_novo where id = m.id;
+        v_guardados := v_guardados + 1;
+      end if;
+    else
+      delete from public.receitas_modelos where id = m.id;
+      v_apagados := v_apagados + 1;
+    end if;
+  end loop;
+
+  delete from public.receitas_pastas where id = p_pasta;  -- leva junto membros e compartilhamentos
+  return json_build_object('ficaram', v_ficaram, 'guardados', v_guardados, 'apagados', v_apagados);
+end;
+$$;
+revoke execute on function public.receitas_excluir_comunidade(uuid, boolean) from public, anon;
+grant execute on function public.receitas_excluir_comunidade(uuid, boolean) to authenticated;
 
 
 -- avisa a API do Supabase que há tabelas novas

@@ -392,6 +392,30 @@
     .req-badge.meu{background:var(--grad); border-color:transparent; color:#fff}
     .titulo-receitas{justify-content:space-between}
     .btn-mini{padding:6px 12px; font-size:13px; border-radius:999px; font-weight:700}
+    .cor-verde{--cc-bg:rgba(16,185,129,.12);--cc-borda:rgba(16,185,129,.45);--cc-forte:rgb(16,185,129);--cc-txt:#047857}
+    body.dark .cor-verde{--cc-bg:rgba(16,185,129,.18);--cc-txt:#34D399}
+    .cor-azul{--cc-bg:rgba(59,130,246,.12);--cc-borda:rgba(59,130,246,.45);--cc-forte:rgb(59,130,246);--cc-txt:#1d4ed8}
+    body.dark .cor-azul{--cc-bg:rgba(59,130,246,.18);--cc-txt:#93c5fd}
+    .cor-roxo{--cc-bg:rgba(139,92,246,.12);--cc-borda:rgba(139,92,246,.45);--cc-forte:rgb(139,92,246);--cc-txt:#6d28d9}
+    body.dark .cor-roxo{--cc-bg:rgba(139,92,246,.18);--cc-txt:#c4b5fd}
+    .cor-rosa{--cc-bg:rgba(236,72,153,.12);--cc-borda:rgba(236,72,153,.45);--cc-forte:rgb(236,72,153);--cc-txt:#be185d}
+    body.dark .cor-rosa{--cc-bg:rgba(236,72,153,.18);--cc-txt:#f9a8d4}
+    .cor-vermelho{--cc-bg:rgba(239,68,68,.12);--cc-borda:rgba(239,68,68,.45);--cc-forte:rgb(239,68,68);--cc-txt:#b91c1c}
+    body.dark .cor-vermelho{--cc-bg:rgba(239,68,68,.18);--cc-txt:#fca5a5}
+    .cor-laranja{--cc-bg:rgba(249,115,22,.12);--cc-borda:rgba(249,115,22,.45);--cc-forte:rgb(249,115,22);--cc-txt:#c2410c}
+    body.dark .cor-laranja{--cc-bg:rgba(249,115,22,.18);--cc-txt:#fdba74}
+    .cor-amarelo{--cc-bg:rgba(234,179,8,.12);--cc-borda:rgba(234,179,8,.45);--cc-forte:rgb(234,179,8);--cc-txt:#a16207}
+    body.dark .cor-amarelo{--cc-bg:rgba(234,179,8,.18);--cc-txt:#fde047}
+    .cor-cinza{--cc-bg:rgba(100,116,139,.12);--cc-borda:rgba(100,116,139,.45);--cc-forte:rgb(100,116,139);--cc-txt:#475569}
+    body.dark .cor-cinza{--cc-bg:rgba(100,116,139,.18);--cc-txt:#cbd5e1}
+    .req-badge.pasta[class*="cor-"]{background:var(--cc-bg);border-color:var(--cc-borda);color:var(--cc-txt)}
+    .filtro-com{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 10px}
+    .filtro-com[hidden]{display:none}
+    .filtro-com button{appearance:none;cursor:pointer;font:inherit;font-size:13px;font-weight:700;padding:5px 12px;border-radius:999px;
+      border:1px solid var(--chip-stroke);background:transparent;color:var(--ink);display:inline-flex;align-items:center;gap:6px}
+    .filtro-com button[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:#fff}
+    .ponto-com{width:9px;height:9px;border-radius:50%;background:var(--cc-forte);display:inline-block}
+    .filtro-com button[aria-pressed="true"] .ponto-com{box-shadow:0 0 0 2px #fff}
     .doc-escolha{display:flex;align-items:center;gap:8px;margin:-4px 0 10px;font-size:13px;font-weight:700;color:var(--muted)}
     .doc-escolha select{width:auto;padding:6px 10px;font-size:13px}
     .req-badge.pasta{background:rgba(16,185,129,.12); border-color:rgba(16,185,129,.45); color:#047857}
@@ -448,6 +472,7 @@
           </label>
           <span class="tiny">Toque na ⭐ para favoritar. <span class="req-badge">CPF</span> exige CPF · <span class="req-badge end">END</span> exige endereço.</span>
         </div>
+        <div class="filtro-com" id="filtroCom" role="group" aria-label="Filtrar por comunidade" hidden></div>
 
         <div class="search-wrap ac-wrap">
           <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
@@ -768,6 +793,37 @@
 
     const PROPRIOS = new Set();       // modelos criados pelo próprio usuário (Meus modelos)
     const GRUPO = new Map();          // nome -> comunidade do modelo
+    const GRUPO_COR = new Map();      // nome -> cor da tag da comunidade
+    // filtro por comunidade: um modelo em várias comunidades entra no filtro de cada uma
+    const COMS_DO = new Map();        // nome -> [comunidades em que o modelo está]
+    const COR_DA_COM = new Map();     // comunidade -> cor
+    const FILTRO_COM_KEY = 'sina-receitas-filtro-com';
+    let filtroCom = localStorage.getItem(FILTRO_COM_KEY) || 'todas';
+    const filtroComDiv = document.getElementById('filtroCom');
+    function passaFiltroCom(n){
+      if (filtroCom === 'todas') return true;
+      if (filtroCom === 'minhas') return !GRUPO.has(n);
+      return (COMS_DO.get(n) || []).includes(filtroCom);
+    }
+    function renderFiltroCom(){
+      const coms = Array.from(COR_DA_COM.keys()).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+      const minhas = ALL_OPTS.filter(n => !GRUPO.has(n)).length;
+      if (filtroCom !== 'todas' && filtroCom !== 'minhas' && !coms.includes(filtroCom)) filtroCom = 'todas';
+      if (filtroCom === 'minhas' && !minhas) filtroCom = 'todas';
+      const ops = [['todas', 'Todas', ALL_OPTS.length, null]];
+      if (minhas) ops.push(['minhas', 'Minhas', minhas, null]);
+      coms.forEach(c => ops.push([c, c, ALL_OPTS.filter(n => (COMS_DO.get(n) || []).includes(c)).length, COR_DA_COM.get(c)]));
+      filtroComDiv.hidden = ops.length < 3;
+      filtroComDiv.innerHTML = ops.map(([v, t, n, cor]) => '<button type="button" data-com="' + escapeHtml(v) + '" aria-pressed="' + (v === filtroCom) + '">' +
+        (cor ? '<span class="ponto-com cor-' + escapeHtml(cor) + '"></span>' : '') + escapeHtml(t) + ' · ' + n + '</button>').join('');
+    }
+    filtroComDiv.addEventListener('click', function(ev){
+      const b = ev.target.closest('[data-com]');
+      if (!b) return;
+      filtroCom = b.getAttribute('data-com');
+      try { localStorage.setItem(FILTRO_COM_KEY, filtroCom); } catch(_){}
+      renderFiltroCom(); renderList();
+    });
     function rotuloGrupo(n){ return GRUPO.get(n) || 'Minhas receitas'; }
     function ordemGrupo(n){ return GRUPO.has(n) ? 1 : (PROPRIOS.has(n) ? 0 : 2); }
     function carregarListaReceitas(){
@@ -779,7 +835,7 @@
         ALL_OPTS.forEach(n => { REQ_CPF.delete(n); REQ_END.delete(n); });
         ALL_OPTS = [];
         PROPRIOS.clear();
-        GRUPO.clear();
+        GRUPO.clear(); GRUPO_COR.clear(); COMS_DO.clear(); COR_DA_COM.clear();
         (Array.isArray(opts) ? opts : []).forEach(o => {
           // Formato {nome, exigeCPF, exigeEnd}; aceita string simples por segurança
           const nome = (o && typeof o === 'object') ? o.nome : o;
@@ -787,10 +843,15 @@
           ALL_OPTS.push(nome);
           if (o && o.proprio) PROPRIOS.add(nome);
           if (o && o.grupo) GRUPO.set(nome, o.grupo);
+          if (o && o.grupo) GRUPO_COR.set(nome, /^[a-z]+$/.test(o.cor || '') ? o.cor : 'verde');
+          if (o && Array.isArray(o.comunidades) && o.comunidades.length) {
+            COMS_DO.set(nome, o.comunidades);
+            o.comunidades.forEach((c, i) => COR_DA_COM.set(c, /^[a-z]+$/.test((o.cores || [])[i] || '') ? o.cores[i] : 'verde'));
+          } else if (o && o.grupo) { COMS_DO.set(nome, [o.grupo]); COR_DA_COM.set(o.grupo, GRUPO_COR.get(nome)); }
           if (o && o.exigeCPF) REQ_CPF.add(nome);
           if (o && o.exigeEnd) REQ_END.add(nome);
         });
-        renderList(); renderChips(); updMeta(); atualizarDadosBox();
+        renderFiltroCom(); renderList(); renderChips(); updMeta(); atualizarDadosBox();
       })
       .withFailureHandler(function(err){
         listWrap.innerHTML = '<div class="list-empty">⚠️ Erro ao carregar receitas: ' + escapeHtml(err && err.message ? err.message : err) + '</div>';
@@ -865,6 +926,7 @@
       const q = norm(searchInp.value);
       let data = !q ? ALL_OPTS : ALL_OPTS.filter(o => norm(o).includes(q));
       if (onlyFav.checked) data = data.filter(o => favs.has(o));
+      data = data.filter(passaFiltroCom);
       return data.slice().sort((a,b)=> (ordemGrupo(a) - ordemGrupo(b)) || rotuloGrupo(a).localeCompare(rotuloGrupo(b), 'pt-BR') || (favs.has(b) - favs.has(a)) || a.localeCompare(b, 'pt-BR'));
     }
 
@@ -874,7 +936,7 @@
         listWrap.innerHTML = '<div class="list-empty">Nenhuma opção encontrada.</div>';
         return;
       }
-      const variosGrupos = new Set(data.map(rotuloGrupo)).size > 1 || data.some(o => GRUPO.has(o));
+      const variosGrupos = filtroCom === 'todas' && (new Set(data.map(rotuloGrupo)).size > 1 || data.some(o => GRUPO.has(o)));
       let grupoAnt = null;
       listWrap.innerHTML = data.map(opt => {
         const g = rotuloGrupo(opt);
@@ -989,7 +1051,7 @@
       let s = '';
       if (REQ_CPF.has(nome)) s += '<span class="req-badge" title="Exige CPF">CPF</span>';
       if (REQ_END.has(nome)) s += '<span class="req-badge end" title="Exige endereço">END</span>';
-      if (GRUPO.has(nome)) s += '<span class="req-badge pasta" title="Modelo compartilhado da comunidade">' + escapeHtml(GRUPO.get(nome)) + '</span>';
+      if (GRUPO.has(nome)) s += '<span class="req-badge pasta cor-' + (GRUPO_COR.get(nome) || 'verde') + '" title="Modelo compartilhado da comunidade">' + escapeHtml(GRUPO.get(nome)) + '</span>';
       else if (PROPRIOS.has(nome)) s += '<span class="req-badge meu" title="Modelo criado por você">MEU</span>';
       return s;
     }
