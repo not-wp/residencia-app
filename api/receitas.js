@@ -230,6 +230,32 @@ async function meuCabecalho(sb) {
 // sem as colunas novas (SQL ainda não rodado), segue como antes
 const cabecalhoOuPadrao = sb => meuCabecalho(sb).catch(e => { console.error('receitas cabecalho', e.message); return {}; });
 
+// Logos e rodapé de cada comunidade (id -> {logo1, logo2, rodape}). Só entra a que
+// tem algo configurado; sem as colunas no banco (SQL não rodado), nenhuma.
+async function cabecalhosDasComunidades(sb, ids) {
+  const mapa = new Map();
+  ids = [...new Set((ids || []).filter(Boolean))];
+  if (!ids.length) return mapa;
+  const { data, error } = await sb.from('receitas_pastas').select('id, logo1, logo2, rodape').in('id', ids);
+  if (error) { if (!/logo1|rodape/.test(error.message)) console.error('receitas cabecalho comunidade', error.message); return mapa; }
+  (data || []).forEach(c => {
+    if (c.logo1 || c.logo2 || String(c.rodape || '').trim()) mapa.set(c.id, { logo1: c.logo1 || null, logo2: c.logo2 || null, rodape: c.rodape || '' });
+  });
+  return mapa;
+}
+// De qual comunidade sai o cabeçalho do modelo: a que a pessoa está usando (filtro
+// da tela), se o modelo estiver nela; senão a de origem ou a primeira dela.
+function comunidadeDoModelo(m, preferida) {
+  if (!m || !m.pastaId) return null;
+  const ids = m.comunidadeIds || [m.pastaId];
+  if (preferida && ids.includes(preferida)) return preferida;
+  return ids[0] || null;
+}
+function cabecalhoDoModelo(m, preferida, cabsCom, pessoal) {
+  const cid = comunidadeDoModelo(m, preferida);
+  return (cid && cabsCom.get(cid)) || pessoal;
+}
+
 
 async function salvarModelo(sb, usuario, m) {
   m = m || {};
@@ -426,6 +452,18 @@ async function corComunidade(sb, o) {
   if (error) throw erroDaComunidade(error, 'receitas_cor_comunidade');
   return { ok: true };
 }
+async function salvarCabecalhoComunidade(sb, c) {
+  c = c || {};
+  const { error } = await sb.rpc('receitas_salvar_cabecalho_comunidade', {
+    p_pasta: String(c.pastaId || ''), p_logo1: logoValida(c.logo1), p_logo2: logoValida(c.logo2),
+    p_rodape: String(c.rodape || '').replace(/\r\n?/g, '\n').trim().slice(0, 1000)
+  });
+  if (error) {
+    if (/receitas_salvar_cabecalho_comunidade/.test(error.message)) throw erroDeValidacao('Para isso, rode antes no Supabase o SQL receitas-comunidade-cabecalho.sql.');
+    throw erroDaComunidade(error, 'receitas_salvar_cabecalho_comunidade');
+  }
+  return { ok: true };
+}
 async function excluirComunidade(sb, o) {
   o = o || {};
   const { data, error } = await sb.rpc('receitas_excluir_comunidade', { p_pasta: String(o.pastaId || ''), p_guardar: o.guardar !== false });
@@ -544,6 +582,8 @@ async function emitir(sb, p) {
   p = p || {};
   const selecionadas = Array.isArray(p.receitas) ? p.receitas.map(String) : [];
   const [todos, cab] = await Promise.all([meusModelos(sb), cabecalhoOuPadrao(sb)]);
+  // a comunidade escolhida no filtro da tela (vem pelo nome)
+  const preferida = p.comunidade ? ((todos.pastas || []).find(x => x.nome === String(p.comunidade)) || {}).id || null : null;
   const porNome = new Map(soReceitas(todos).map(m => [m.rotulo, m]));
   const docs = docsProprios(todos, p.docEscolhas);
   const proprias = selecionadas.filter(n => porNome.has(n));
@@ -560,10 +600,11 @@ async function emitir(sb, p) {
   const usados = proprias.map(n => porNome.get(n)).concat(docsMeus.map(a => docs.get(a.chave)));
   validarProprios(p, usados);
   await comImagens(sb, usados);
+  const cabsCom = await cabecalhosDasComunidades(sb, usados.map(m => comunidadeDoModelo(m, preferida)));
 
   // receitas na ordem em que foram escolhidas, depois os documentos na ordem fixa
   const campos = camposDoPaciente(p);
-  const b64 = async (modelo, extras) => Buffer.from(await pdfDoModeloComVias(modelo, cab, Object.assign({}, campos, extras || {}))).toString('base64');
+  const b64 = async (modelo, extras) => Buffer.from(await pdfDoModeloComVias(modelo, cabecalhoDoModelo(modelo, preferida, cabsCom, cab), Object.assign({}, campos, extras || {}))).toString('base64');
   const lista = [];
   for (const n of selecionadas) {
     lista.push(await b64(porNome.get(n)));
@@ -591,7 +632,10 @@ async function previa(sb, m) {
     tamanho: m.tamanho === 'A5' ? 'A5' : 'A4', vias: Number(m.vias) === 2 ? 2 : 1, viasLayout: m.viasLayout === 'separadas' ? 'separadas' : 'lado',
     imagem: m.imagem ? imagemValida(m.imagem) : null
   };
-  const cab = await meuCabecalho(sb);
+  // prévia de modelo de comunidade sai com o cabeçalho dela (se tiver)
+  const pid = m.pastaId ? String(m.pastaId) : null;
+  const [pessoal, cabsCom] = await Promise.all([meuCabecalho(sb), cabecalhosDasComunidades(sb, [pid])]);
+  const cab = (pid && cabsCom.get(pid)) || pessoal;
   return { pdfBase64: Buffer.from(await pdfDoModeloComVias(modelo, cab, exemplo)).toString('base64'), nomeArquivo: 'Previa - ' + modelo.nome + '.pdf' };
 }
 
@@ -640,7 +684,9 @@ async function executar(fn, args, c) {
   if (fn === 'emitirDocumentos') return emitir(sb, args[0]);
   if (fn === 'listarMeusModelos') {
     const [modelos, cabecalho, admin] = await Promise.all([meusModelos(sb).then(ms => comImagens(sb, ms)), meuCabecalho(sb), sb.rpc('eh_admin')]);
+    const cabsCom = await cabecalhosDasComunidades(sb, (modelos.pastas || []).filter(x => x.papel === 'admin').map(x => x.id));
     return { modelos, cabecalho, documentos: DOCS, pastas: modelos.pastas || [], adminSina: !!(admin && admin.data === true),
+      cabecalhosComunidades: Object.fromEntries(cabsCom),
       podeCriar: !!(admin && admin.data === true) || !!(modelos.pastas && modelos.pastas.abertas),
       compartilha: !!modelos.compartilha,
       eu: String(usuario.email || '').toLowerCase() };
@@ -648,6 +694,7 @@ async function executar(fn, args, c) {
   if (fn === 'salvarModelo') return salvarModelo(sb, usuario, args[0]);
   if (fn === 'comunidadesDoModelo') return comunidadesDoModelo(sb, args[0]);
   if (fn === 'corComunidade') return corComunidade(sb, args[0]);
+  if (fn === 'salvarCabecalhoComunidade') return salvarCabecalhoComunidade(sb, args[0]);
   if (fn === 'excluirComunidade') return excluirComunidade(sb, args[0]);
   if (fn === 'apagarModelo') return apagarModelo(sb, usuario, args[0]);
   if (fn === 'moverParaPasta') return moverParaPasta(sb, usuario, args[0]);

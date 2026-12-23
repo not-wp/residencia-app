@@ -1740,7 +1740,8 @@
         psData:fd.get('psData')||'',
         psHora:fd.get('psHora')||'',
         motivoUBS:fd.get('motivoUBS')||'',
-        docEscolhas:docEscolhas()
+        docEscolhas:docEscolhas(),
+        comunidade:(filtroCom !== 'todas' && filtroCom !== 'minhas') ? filtroCom : ''
       };
       google.script.run
         .withSuccessHandler(function(res){

@@ -831,5 +831,50 @@ revoke execute on function public.receitas_excluir_comunidade(uuid, boolean) fro
 grant execute on function public.receitas_excluir_comunidade(uuid, boolean) to authenticated;
 
 
+-- Logos e rodapé passam a ser da comunidade: o PDF de um modelo da comunidade sai
+-- com o cabeçalho dela, para qualquer pessoa que gere. Só quem administra muda.
+-- Modelos de "Minhas receitas" continuam com o cabeçalho da conta (receitas_cabecalho,
+-- que fica como está). Comunidade sem logo nem rodapé usa o da conta de quem gera.
+-- Pode rodar de novo sem quebrar.
+
+alter table public.receitas_pastas add column if not exists logo1 text;
+alter table public.receitas_pastas add column if not exists logo2 text;
+alter table public.receitas_pastas add column if not exists rodape text;
+
+create or replace function public.receitas_salvar_cabecalho_comunidade(p_pasta uuid, p_logo1 text, p_logo2 text, p_rodape text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if public.receitas_papel(p_pasta) is distinct from 'admin' then
+    raise exception 'só quem administra a comunidade muda o cabeçalho';
+  end if;
+  if coalesce(length(p_logo1), 0) > 400000 or coalesce(length(p_logo2), 0) > 400000 then
+    raise exception 'logo grande demais';
+  end if;
+  update public.receitas_pastas
+     set logo1 = nullif(p_logo1, ''), logo2 = nullif(p_logo2, ''), rodape = left(coalesce(p_rodape, ''), 1000)
+   where id = p_pasta;
+end;
+$$;
+revoke execute on function public.receitas_salvar_cabecalho_comunidade(uuid, text, text, text) from public, anon;
+grant execute on function public.receitas_salvar_cabecalho_comunidade(uuid, text, text, text) to authenticated;
+
+-- As comunidades que já existem são do mesmo hospital: começam com as logos e o
+-- rodapé da conta de quem administra a Sina. Só preenche comunidade que ainda não
+-- tem nada (rodar de novo não apaga o que alguém já mudou).
+update public.receitas_pastas p
+   set logo1 = c.logo1, logo2 = c.logo2, rodape = coalesce(c.linhas, '')
+  from (select rc.logo1, rc.logo2, rc.linhas
+          from public.receitas_cabecalho rc
+          join public.perfis pf on pf.id = rc.user_id
+         where pf.is_admin and (rc.logo1 is not null or rc.logo2 is not null or coalesce(rc.linhas, '') <> '')
+         order by rc.atualizado_em desc nulls last
+         limit 1) c
+ where p.logo1 is null and p.logo2 is null and coalesce(p.rodape, '') = '';
+
+
 -- avisa a API do Supabase que há tabelas novas
 notify pgrst, 'reload schema';

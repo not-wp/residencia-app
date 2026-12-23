@@ -62,7 +62,11 @@
       </section>
 
       <section data-sec="perfil" hidden>
-        <div class="muted">Vale para todos os PDFs que você gera, inclusive os modelos das comunidades. Até 2 imagens (PNG ou JPG), uma à esquerda e outra à direita; os dados do paciente e a data ficam ao lado delas. No pé vão a linha para carimbo e assinatura e o rodapé.</div>
+        <div class="field" id="mmCabDeCampo" hidden>
+          <label for="mmCabDe">Cabeçalho de</label>
+          <select id="mmCabDe" class="input"></select>
+        </div>
+        <div class="muted" id="mmCabExplica"></div>
         <div class="mm-logos">
           <div class="mm-logo" data-slot="1">
             <div class="mm-logo-img" id="mmLogo1Img"><span>Esquerda</span></div>
@@ -81,6 +85,7 @@
         </div>
         <div class="actions" style="align-items:center">
           <button type="button" class="btn-inline btn-ghost" id="mmRodapeSalvar">Salvar rodapé</button>
+          <button type="button" class="btn-inline btn-ghost" id="mmCabCopiar" hidden>Copiar do meu cabeçalho</button>
           <span class="tiny" id="mmLogoMsg"></span>
         </div>
       </section>
@@ -288,6 +293,10 @@
   let documentos = [];   // [{chave, nome, campos}]
   let editandoChave = null;
   const logos = { 1: null, 2: null };
+  // de quem é o cabeçalho na aba: '' = da conta (Minhas receitas) ou o id da comunidade
+  let cabAlvo = '';
+  let cabPessoal = { logo1: null, logo2: null, rodape: '' };
+  let cabsCom = {};
   let editando = null; // id do modelo em edição (null = novo)
   let imagemAtual = null; // data URL da imagem do modelo em edição
   let pdfPrevia = '';
@@ -315,6 +324,8 @@
       if (mv) { moverTodas(mv.getAttribute('data-mover')); return; }
       const ver = ev.target.closest('[data-ver-pasta]');
       if (ver) { filtro = ver.getAttribute('data-ver-pasta'); location.hash = 'modelos'; desenharLista(); return; }
+      const cb = ev.target.closest('[data-cab]');
+      if (cb) { cabAlvo = cb.getAttribute('data-cab'); mostrarCabecalho(); location.hash = 'perfil'; return; }
       const pa = ev.target.closest('[data-painel]');
       if (pa) {
         const id = pa.getAttribute('data-id'), qual = pa.getAttribute('data-painel');
@@ -347,6 +358,11 @@
     document.querySelectorAll('input[data-logo]').forEach(inp => inp.addEventListener('change', () => escolherLogo(inp)));
     document.querySelectorAll('[data-tirar]').forEach(b => b.addEventListener('click', () => { logos[b.getAttribute('data-tirar')] = null; salvarCabecalho(); }));
     $('mmRodapeSalvar').addEventListener('click', salvarCabecalho);
+    $('mmCabDe').addEventListener('change', () => { cabAlvo = $('mmCabDe').value; mostrarCabecalho(); });
+    $('mmCabCopiar').addEventListener('click', () => {
+      logos[1] = cabPessoal.logo1; logos[2] = cabPessoal.logo2; $('mmRodape').value = cabPessoal.rodape || '';
+      salvarCabecalho();
+    });
     $('mmVias').addEventListener('change', atualizarVias);
     document.querySelectorAll('input[name="mmLayout"]').forEach(r => r.addEventListener('change', atualizarVias));
     $('mmImgArq').addEventListener('change', async ev => {
@@ -434,10 +450,9 @@
       podeCriar = !!(r.podeCriar || r.adminSina);
       meuEmail = r.eu || '';
       compartilha = !!r.compartilha;
-      logos[1] = (r.cabecalho && r.cabecalho.logo1) || null;
-      logos[2] = (r.cabecalho && r.cabecalho.logo2) || null;
-      $('mmRodape').value = (r.cabecalho && r.cabecalho.rodape) || '';
-      desenharLogos();
+      cabPessoal = { logo1: (r.cabecalho && r.cabecalho.logo1) || null, logo2: (r.cabecalho && r.cabecalho.logo2) || null, rodape: (r.cabecalho && r.cabecalho.rodape) || '' };
+      cabsCom = r.cabecalhosComunidades || {};
+      mostrarCabecalho();
       desenharLista();
       desenharPessoas();
     } catch (e) {
@@ -534,6 +549,7 @@
           <button type="button" class="btn-inline btn-ghost btn-mini" data-ver-pasta="${escapeHtml(p.id)}">Ver modelos</button>
           ${admin ? `<button type="button" class="btn-inline btn-ghost btn-mini" data-pessoas="${escapeHtml(p.id)}" aria-expanded="${aberta}">${aberta ? 'Fechar pessoas' : 'Pessoas e convites'}</button>` : ''}
           ${podeEditarPasta(p) && temMinhas ? `<button type="button" class="btn-inline btn-ghost btn-mini" data-mover="${escapeHtml(p.id)}">Mover as minhas para cá</button>` : ''}
+          ${admin ? `<button type="button" class="btn-inline btn-ghost btn-mini" data-cab="${escapeHtml(p.id)}">Logos e rodapé</button>` : ''}
           ${admin ? `<button type="button" class="btn-inline btn-ghost btn-mini" data-painel="cor" data-id="${escapeHtml(p.id)}" aria-expanded="${painelAberto(p.id) === 'cor'}"><span class="mm-ponto cor-${escapeHtml(corDa(p))}"></span> Cor da tag</button>` : ''}
           ${admin ? `<button type="button" class="btn-inline btn-ghost btn-mini mm-btn-perigo" data-painel="excluir" data-id="${escapeHtml(p.id)}" aria-expanded="${painelAberto(p.id) === 'excluir'}">Excluir</button>` : ''}
         </div>
@@ -905,6 +921,25 @@
     $('mmCampoTam').style.display = duas ? 'none' : '';
   }
 
+  // ---- aba Cabeçalho: da conta ou de uma comunidade que a pessoa administra ----
+  function mostrarCabecalho() {
+    const admins = pastas.filter(p => p.papel === 'admin');
+    if (cabAlvo && !admins.some(p => p.id === cabAlvo)) cabAlvo = '';
+    $('mmCabDeCampo').hidden = !admins.length;
+    $('mmCabDe').innerHTML = '<option value="">Minhas receitas (só os seus modelos)</option>' +
+      admins.map(p => '<option value="' + escapeHtml(p.id) + '">Comunidade ' + escapeHtml(p.nome) + '</option>').join('');
+    $('mmCabDe').value = cabAlvo;
+    const c = cabAlvo ? (cabsCom[cabAlvo] || { logo1: null, logo2: null, rodape: '' }) : cabPessoal;
+    logos[1] = c.logo1 || null; logos[2] = c.logo2 || null;
+    $('mmRodape').value = c.rodape || '';
+    const p = pastas.find(x => x.id === cabAlvo);
+    $('mmCabExplica').textContent = p
+      ? 'Vale para os PDFs dos modelos da comunidade ' + p.nome + ', para qualquer pessoa que gere. Enquanto ela não tiver logo nem rodapé, os PDFs saem com o cabeçalho de quem gera. Até 2 imagens (PNG ou JPG), uma à esquerda e outra à direita; os dados do paciente e a data ficam ao lado delas.'
+      : 'Vale para os PDFs dos seus modelos (Minhas receitas). Os modelos de uma comunidade saem com o cabeçalho da comunidade. Até 2 imagens (PNG ou JPG), uma à esquerda e outra à direita; os dados do paciente e a data ficam ao lado delas.';
+    $('mmCabCopiar').hidden = !cabAlvo || !(cabPessoal.logo1 || cabPessoal.logo2 || cabPessoal.rodape);
+    $('mmLogoMsg').textContent = '';
+    desenharLogos();
+  }
   function desenharLogos() {
     [1, 2].forEach(n => {
       $('mmLogo' + n + 'Img').innerHTML = logos[n] ? `<img alt="Logo ${n}" src="${logos[n]}">` : `<span>${n === 1 ? 'Esquerda' : 'Direita'}</span>`;
@@ -964,7 +999,14 @@
   async function salvarCabecalho() {
     $('mmLogoMsg').textContent = 'Salvando…';
     try {
-      await chamar('salvarCabecalho', { logo1: logos[1], logo2: logos[2], rodape: $('mmRodape').value });
+      const c = { logo1: logos[1], logo2: logos[2], rodape: $('mmRodape').value };
+      if (cabAlvo) {
+        await chamar('salvarCabecalhoComunidade', Object.assign({ pastaId: cabAlvo }, c));
+        cabsCom[cabAlvo] = c;
+      } else {
+        await chamar('salvarCabecalho', c);
+        cabPessoal = c;
+      }
       desenharLogos();
       $('mmLogoMsg').textContent = 'Salvo.';
     } catch (e) {
