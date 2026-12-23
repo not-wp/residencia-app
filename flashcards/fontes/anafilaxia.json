@@ -1,0 +1,35 @@
+{
+  "slug": "anafilaxia",
+  "titulo": "Anafilaxia",
+  "area": "Emergência · Alergia",
+  "data": "2026-12-23",
+  "post": "Reel Você é o médico: anafilaxia na ceia",
+  "fontes": "Resuscitation Council UK (2021); World Allergy Organization Journal (2026)",
+  "cartoes": [
+    {
+      "frente": "Anafilaxia no adulto: qual a primeira medicação, a dose e a via?",
+      "verso": "Adrenalina 0,5 mg intramuscular, na face lateral da coxa. Repetir em 5 minutos se não melhorar.",
+      "extra": "Contrai os vasos (alfa-1), melhora o coração (beta-1), abre os brônquios e freia os mastócitos (beta-2). Pelo peso: 0,01 mg/kg, máximo 0,5 mg."
+    },
+    {
+      "frente": "Por que anti-histamínico e corticoide não substituem a adrenalina na anafilaxia?",
+      "verso": "O anti-histamínico só alivia os sintomas de pele, e o corticoide demora horas para agir. Nenhum dos dois reverte choque ou obstrução da via aérea.",
+      "extra": "O corticoide também não tem evidência de prevenir a reação bifásica."
+    },
+    {
+      "frente": "Anafilaxia que não responde a 2 doses de adrenalina IM em paciente que usa betabloqueador. O que acrescentar e por quê?",
+      "verso": "Glucagon IV, sem parar a adrenalina. Ele aumenta o AMP cíclico por um receptor próprio, sem depender do receptor beta bloqueado.",
+      "extra": "Persistência após 2 doses IM = anafilaxia refratária: infusão IV de adrenalina e volume. Glucagon pode causar vômitos: proteja a via aérea."
+    },
+    {
+      "frente": "Em que posição deixar o paciente com anafilaxia e hipotensão, e qual o risco de levantá-lo?",
+      "verso": "Deitado, com as pernas elevadas. Ao levantar, o retorno venoso cai de repente e ele pode ter parada cardíaca.",
+      "extra": "Se o problema principal for respiratório, pode ficar semissentado. Gestante: decúbito lateral esquerdo."
+    },
+    {
+      "frente": "O que é reação bifásica na anafilaxia e quanto tempo observar?",
+      "verso": "É a volta dos sintomas, horas após a melhora, sem novo contato com o alérgeno. Observar no mínimo 6 h se precisou de 2 doses de adrenalina e no mínimo 12 h se precisou de mais de 2 ou teve quadro respiratório grave.",
+      "extra": "Tempos do Resuscitation Council UK; outras diretrizes variam. Alta em 2 h só com resposta rápida a 1 dose, resolução completa e condições seguras em casa."
+    }
+  ]
+}

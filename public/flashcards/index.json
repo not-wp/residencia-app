@@ -1,6 +1,17 @@
 {
   "baralhos": [
     {
+      "slug": "anafilaxia",
+      "titulo": "Anafilaxia",
+      "area": "Emergência · Alergia",
+      "data": "2026-12-23",
+      "post": "Reel Você é o médico: anafilaxia na ceia",
+      "cartoes": 5,
+      "exemplo": "Anafilaxia no adulto: qual a primeira medicação, a dose e a via?",
+      "arquivo": "/flashcards/anafilaxia.apkg",
+      "hash": "48355560aa06"
+    },
+    {
       "slug": "falencias-medulares-hereditarias",
       "titulo": "Falências medulares hereditárias",
       "area": "Pediatria · Hematologia",
