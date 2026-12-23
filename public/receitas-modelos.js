@@ -202,10 +202,11 @@
   .mm-ponto{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--cc-forte)}
   .mm-com-ajustes{margin-top:12px;padding-top:12px;border-top:1px solid var(--stroke)}
   .mm-aj-tit{font-weight:800;font-size:13px;margin-bottom:8px}
-  .mm-cores{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+  .mm-cores{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
   .mm-cor{appearance:none;cursor:pointer;width:30px;height:30px;border-radius:50%;border:3px solid var(--card,#fff);background:var(--cc-forte);box-shadow:0 0 0 1px var(--stroke)}
   .mm-cor[aria-pressed="true"]{box-shadow:0 0 0 2px var(--cc-forte)}
-  .mm-cores .req-badge{margin-left:6px}
+  .mm-cor-previa{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px}
+  .mm-pagina .mm-btn-perigo{color:var(--danger,#dc2626)}
   .mm-perigo{padding:12px;border:1px solid rgba(239,68,68,.35);border-radius:14px;background:rgba(239,68,68,.04)}
   .mm-perigo ul{margin:6px 0 10px 18px;padding:0;font-size:13px;color:var(--muted)}
   .mm-guardar{display:flex;gap:8px;align-items:flex-start;font-size:13px;font-weight:600;margin-bottom:6px}
@@ -314,10 +315,17 @@
       if (mv) { moverTodas(mv.getAttribute('data-mover')); return; }
       const ver = ev.target.closest('[data-ver-pasta]');
       if (ver) { filtro = ver.getAttribute('data-ver-pasta'); location.hash = 'modelos'; desenharLista(); return; }
-      const aj = ev.target.closest('[data-ajustes]');
-      if (aj) { const id = aj.getAttribute('data-ajustes'); if (abertosAjustes.has(id)) abertosAjustes.delete(id); else abertosAjustes.add(id); desenharPastas(); return; }
+      const pa = ev.target.closest('[data-painel]');
+      if (pa) {
+        const id = pa.getAttribute('data-id'), qual = pa.getAttribute('data-painel');
+        corEscolhida.delete(id);
+        if (painelAberto(id) === qual) paineis.delete(id); else paineis.set(id, qual);
+        desenharPastas(); return;
+      }
       const cor = ev.target.closest('[data-cor]');
-      if (cor) { mudarCor(cor.closest('.mm-com').getAttribute('data-pasta'), cor.getAttribute('data-cor')); return; }
+      if (cor) { corEscolhida.set(cor.closest('.mm-com').getAttribute('data-pasta'), cor.getAttribute('data-cor')); desenharPastas(); return; }
+      const sc = ev.target.closest('[data-salvar-cor]');
+      if (sc) { salvarCor(sc.getAttribute('data-salvar-cor'), sc); return; }
       const ex = ev.target.closest('[data-excluir]');
       if (ex) { excluirComunidade(ex.getAttribute('data-excluir'), ex); return; }
       const pe = ev.target.closest('[data-pessoas]');
@@ -526,9 +534,11 @@
           <button type="button" class="btn-inline btn-ghost btn-mini" data-ver-pasta="${escapeHtml(p.id)}">Ver modelos</button>
           ${admin ? `<button type="button" class="btn-inline btn-ghost btn-mini" data-pessoas="${escapeHtml(p.id)}" aria-expanded="${aberta}">${aberta ? 'Fechar pessoas' : 'Pessoas e convites'}</button>` : ''}
           ${podeEditarPasta(p) && temMinhas ? `<button type="button" class="btn-inline btn-ghost btn-mini" data-mover="${escapeHtml(p.id)}">Mover as minhas para cá</button>` : ''}
-          ${admin ? `<button type="button" class="btn-inline btn-ghost btn-mini" data-ajustes="${escapeHtml(p.id)}" aria-expanded="${abertosAjustes.has(p.id)}">${abertosAjustes.has(p.id) ? 'Fechar ajustes' : 'Cor e exclusão'}</button>` : ''}
+          ${admin ? `<button type="button" class="btn-inline btn-ghost btn-mini" data-painel="cor" data-id="${escapeHtml(p.id)}" aria-expanded="${painelAberto(p.id) === 'cor'}"><span class="mm-ponto cor-${escapeHtml(corDa(p))}"></span> Cor da tag</button>` : ''}
+          ${admin ? `<button type="button" class="btn-inline btn-ghost btn-mini mm-btn-perigo" data-painel="excluir" data-id="${escapeHtml(p.id)}" aria-expanded="${painelAberto(p.id) === 'excluir'}">Excluir</button>` : ''}
         </div>
-        ${admin && abertosAjustes.has(p.id) ? painelAjustes(p) : ''}
+        ${admin && painelAberto(p.id) === 'cor' ? painelCor(p) : ''}
+        ${admin && painelAberto(p.id) === 'excluir' ? painelExcluir(p) : ''}
         ${admin ? `<div class="mm-com-pessoas"${aberta ? '' : ' hidden'}>
           <div class="mm-lista-pessoas"><div class="list-empty">Carregando…</div></div>
           <div class="mm-convite">
@@ -546,7 +556,11 @@
   // ---- ajustes da comunidade (quem administra): cor da tag e excluir ----
   const CORES = [['verde', 'Verde'], ['azul', 'Azul'], ['roxo', 'Roxo'], ['rosa', 'Rosa'], ['vermelho', 'Vermelho'], ['laranja', 'Laranja'], ['amarelo', 'Amarelo'], ['cinza', 'Cinza']];
   function corDa(p) { return p && CORES.some(c => c[0] === p.cor) ? p.cor : 'verde'; }
-  const abertosAjustes = new Set();
+  // um painel por vez em cada cartão: 'cor' ou 'excluir'
+  const paineis = new Map();
+  const painelAberto = id => paineis.get(id) || null;
+  const corEscolhida = new Map(); // cor marcada e ainda não salva
+  const abertosAjustes = { delete: id => { paineis.delete(id); corEscolhida.delete(id); } };
   function resumoExclusao(p) {
     const origem = modelos.filter(m => m.pastaId === p.id);
     const soAqui = origem.filter(m => !(m.tambemEm || []).some(id => id !== p.id));
@@ -557,37 +571,54 @@
     };
   }
   const plural = (n, um, varios) => n + ' ' + (n === 1 ? um : varios);
-  function painelAjustes(p) {
+  function painelCor(p) {
+    const atual = corDa(p);
+    const marcada = corEscolhida.get(p.id) || atual;
+    return `<div class="mm-com-ajustes">
+      <div class="mm-aj-tit">Cor da tag</div>
+      <div class="mm-cores" role="radiogroup" aria-label="Cor da tag">${CORES.map(([c, n]) =>
+        `<button type="button" class="mm-cor cor-${c}" data-cor="${c}" role="radio" aria-checked="${marcada === c}" aria-pressed="${marcada === c}" title="${n}" aria-label="${n}"></button>`).join('')}</div>
+      <div class="mm-cor-previa">Fica assim: <span class="req-badge pasta cor-${escapeHtml(marcada)}">${escapeHtml(p.nome)}</span></div>
+      <div class="actions" style="margin-top:10px">
+        <button type="button" class="btn-inline btn-primary btn-mini" data-salvar-cor="${escapeHtml(p.id)}"${marcada === atual ? ' disabled' : ''}>Salvar cor</button>
+        <button type="button" class="btn-inline btn-ghost btn-mini" data-painel="cor" data-id="${escapeHtml(p.id)}">Cancelar</button>
+      </div>
+      <div class="tiny mm-erro-txt mm-aj-msg"></div>
+    </div>`;
+  }
+  function painelExcluir(p) {
     const r = resumoExclusao(p);
     const itens = [];
     if (r.emOutras) itens.push(`${plural(r.emOutras, 'modelo que também está em outra comunidade continua', 'modelos que também estão em outra comunidade continuam')} lá.`);
     if (r.deFora) itens.push(`${plural(r.deFora, 'modelo de outra comunidade deixa', 'modelos de outras comunidades deixam')} de aparecer aqui (${r.deFora === 1 ? 'continua na comunidade dele' : 'continuam na comunidade deles'}).`);
     if (p.pessoas) itens.push(`${plural(p.pessoas, 'pessoa sai', 'pessoas saem')} da comunidade. Quem só entrava nas receitas por ela perde o acesso.`);
     return `<div class="mm-com-ajustes">
-      <div class="mm-aj-tit">Cor da tag</div>
-      <div class="mm-cores" role="group" aria-label="Cor da tag">${CORES.map(([c, n]) =>
-        `<button type="button" class="mm-cor cor-${c}" data-cor="${c}" aria-pressed="${corDa(p) === c}" title="${n}" aria-label="${n}"></button>`).join('')}
-        <span class="req-badge pasta cor-${escapeHtml(corDa(p))}">${escapeHtml(p.nome)}</span></div>
       <div class="mm-perigo">
-        <div class="mm-aj-tit">Excluir comunidade</div>
+        <div class="mm-aj-tit">Excluir a comunidade ${escapeHtml(p.nome)}</div>
         ${r.soAqui ? `<label class="mm-guardar"><input type="checkbox" data-guardar checked> Guardar em Minhas receitas ${plural(r.soAqui, 'o modelo que só está', 'os ' + r.soAqui + ' modelos que só estão').replace(/^\d+ /, '')} aqui (sem isso, ${r.soAqui === 1 ? 'ele é apagado' : 'eles são apagados'})</label>` : ''}
         ${itens.length ? '<ul>' + itens.map(t => '<li>' + escapeHtml(t) + '</li>').join('') + '</ul>' : ''}
-        <button type="button" class="btn-inline btn-perigo btn-mini" data-excluir="${escapeHtml(p.id)}">Excluir comunidade</button>
+        <div class="actions" style="margin-top:6px">
+          <button type="button" class="btn-inline btn-perigo btn-mini" data-excluir="${escapeHtml(p.id)}">Excluir comunidade</button>
+          <button type="button" class="btn-inline btn-ghost btn-mini" data-painel="excluir" data-id="${escapeHtml(p.id)}">Cancelar</button>
+        </div>
         <div class="tiny mm-erro-txt mm-aj-msg"></div>
       </div>
     </div>`;
   }
-  async function mudarCor(pastaId, cor, caixa) {
+  async function salvarCor(pastaId, btn) {
     const p = pastas.find(x => x.id === pastaId);
-    if (!p || p.cor === cor) return;
+    const cor = corEscolhida.get(pastaId);
+    if (!p || !cor || cor === corDa(p)) return;
     const antes = p.cor;
-    p.cor = cor; desenharPastas();
+    btn.disabled = true; btn.textContent = 'Salvando…';
     try {
       await chamar('corComunidade', { pastaId, cor });
+      p.cor = cor; abertosAjustes.delete(pastaId);
+      toast('Cor salva');
       await carregar();
       if (window.carregarReceitas) window.carregarReceitas();
     } catch (e) {
-      p.cor = antes; desenharPastas();
+      p.cor = antes; btn.disabled = false; btn.textContent = 'Salvar cor';
       const msg = caixaPasta(pastaId) && caixaPasta(pastaId).querySelector('.mm-aj-msg');
       if (msg) msg.textContent = msgErro(e); else toast(msgErro(e));
     }

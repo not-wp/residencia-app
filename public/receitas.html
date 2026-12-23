@@ -408,7 +408,8 @@
     body.dark .cor-amarelo{--cc-bg:rgba(234,179,8,.18);--cc-txt:#fde047}
     .cor-cinza{--cc-bg:rgba(100,116,139,.12);--cc-borda:rgba(100,116,139,.45);--cc-forte:rgb(100,116,139);--cc-txt:#475569}
     body.dark .cor-cinza{--cc-bg:rgba(100,116,139,.18);--cc-txt:#cbd5e1}
-    .req-badge.pasta[class*="cor-"]{background:var(--cc-bg);border-color:var(--cc-borda);color:var(--cc-txt)}
+    html body .req-badge.pasta[class*="cor-"]{background:var(--cc-bg);border-color:var(--cc-borda);color:var(--cc-txt)}
+    html body .list-grupo[class*="cor-"]{color:var(--cc-txt)}
     .filtro-com{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 10px}
     .filtro-com[hidden]{display:none}
     .filtro-com button{appearance:none;cursor:pointer;font:inherit;font-size:13px;font-weight:700;padding:5px 12px;border-radius:999px;
@@ -940,7 +941,7 @@
       let grupoAnt = null;
       listWrap.innerHTML = data.map(opt => {
         const g = rotuloGrupo(opt);
-        const cabGrupo = (variosGrupos && g !== grupoAnt) ? '<div class="list-grupo">' + escapeHtml(g) + '</div>' : '';
+        const cabGrupo = (variosGrupos && g !== grupoAnt) ? '<div class="list-grupo' + (GRUPO.has(opt) ? ' cor-' + escapeHtml(GRUPO_COR.get(opt) || 'verde') : '') + '">' + escapeHtml(g) + '</div>' : '';
         grupoAnt = g;
         const checked = SELECTED.has(opt) ? 'checked' : '';
         const fav = favs.has(opt) ? 'active' : '';
