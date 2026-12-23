@@ -92,6 +92,12 @@
           <label for="mmDestino">Salvar em</label>
           <select id="mmDestino" class="input"></select>
           <div class="tiny" id="mmDestinoDica"></div>
+          <div class="mm-tambem" id="mmTambem" hidden>
+            <div class="mm-tambem-tit">Também aparece em</div>
+            <div class="mm-tambem-opcoes" id="mmTambemOpcoes"></div>
+            <div class="tiny">É o mesmo modelo em todas: o que mudar aqui muda em todas elas.</div>
+            <button type="button" class="btn-inline btn-ghost btn-mini" id="mmTambemSalvar" hidden>Salvar comunidades</button>
+          </div>
         </div>
         <div class="field" id="mmCampoNome">
           <label for="mmNome">Nome na lista</label>
@@ -182,6 +188,16 @@
   .mm-grupo-tit{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:800;font-size:13px;margin-bottom:6px}
   .mm-grupo-tit .tiny{font-weight:500}
   .mm-grupo-tit button{margin-left:auto}
+.mm-tambem{margin-top:10px;padding:10px 12px;border:1px dashed var(--chip-stroke);border-radius:14px}
+  .mm-tambem-tit{font-weight:800;font-size:13px;margin-bottom:6px}
+  .mm-tambem-opcoes{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+  .mm-tambem-opcoes label{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:700;padding:5px 12px;border-radius:999px;
+    border:1px solid var(--chip-stroke);background:transparent;color:var(--ink)}
+  .mm-tambem-opcoes label:has(input:checked){background:rgba(16,185,129,.12);border-color:rgba(16,185,129,.55);color:#047857}
+  body.dark .mm-tambem-opcoes label:has(input:checked){color:#34D399}
+  .mm-tambem-opcoes label:has(input:disabled){opacity:.6;cursor:default}
+  .mm-tambem-opcoes input{accent-color:#10b981;margin:0}
+  .mm-tambem #mmTambemSalvar{margin-top:8px}
   .mm-com-topo{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
   .mm-com-topo > div{flex:1;min-width:240px}
   .mm-com-tit{display:block;font-weight:800;font-size:16px;margin-bottom:4px}
@@ -254,6 +270,7 @@
   const PAPEL_NOME = { membro: 'Participante', editor: 'Editor', admin: 'Admin' };
   let podeCriar = false;
   let meuEmail = '';
+  let compartilha = false;
   const podeEditarPasta = p => !!p && (p.papel === 'editor' || p.papel === 'admin');
   let documentos = [];   // [{chave, nome, campos}]
   let editandoChave = null;
@@ -298,6 +315,8 @@
     $('mmNovo').addEventListener('click', () => editar(null));
     $('mmVoltar').addEventListener('click', mostrarLista);
     $('mmSalvar').addEventListener('click', salvar);
+    $('mmTambemSalvar').addEventListener('click', salvarSoComunidades);
+    $('mmDestino').addEventListener('change', () => desenharTambem([...document.querySelectorAll('#mmTambemOpcoes input:checked')].map(i => i.value)));
     $('mmPrevia').addEventListener('click', verPrevia);
     document.querySelectorAll('input[data-logo]').forEach(inp => inp.addEventListener('change', () => escolherLogo(inp)));
     document.querySelectorAll('[data-tirar]').forEach(b => b.addEventListener('click', () => { logos[b.getAttribute('data-tirar')] = null; salvarCabecalho(); }));
@@ -388,6 +407,7 @@
       adminSina = !!r.adminSina;
       podeCriar = !!(r.podeCriar || r.adminSina);
       meuEmail = r.eu || '';
+      compartilha = !!r.compartilha;
       logos[1] = (r.cabecalho && r.cabecalho.logo1) || null;
       logos[2] = (r.cabecalho && r.cabecalho.logo2) || null;
       $('mmRodape').value = (r.cabecalho && r.cabecalho.rodape) || '';
@@ -401,7 +421,8 @@
 
   function selos(m) {
     return (m.exigeCPF ? '<span class="req-badge">CPF</span>' : '') + (m.exigeEnd ? '<span class="req-badge end">END</span>' : '') +
-      (m.pasta ? '<span class="req-badge pasta">' + escapeHtml(m.pasta) + '</span>' : '<span class="req-badge meu">MEU</span>');
+      ((m.comunidades && m.comunidades.length) ? m.comunidades.map(n => '<span class="req-badge pasta">' + escapeHtml(n) + '</span>').join('')
+        : (m.pasta ? '<span class="req-badge pasta">' + escapeHtml(m.pasta) + '</span>' : '<span class="req-badge meu">MEU</span>'));
   }
   function linhaModelo(m) {
     return `
@@ -412,6 +433,10 @@
         </div>`;
   }
 
+  // o modelo pode estar em várias comunidades: no "Todas" aparece uma vez só (na primeira);
+  // filtrando por uma comunidade, aparece tudo o que está nela
+  function naComunidade(m, id) { return (m.comunidadeIds || (m.pastaId ? [m.pastaId] : [])).includes(id); }
+  function primeiraComunidade(m) { return (m.comunidadeIds && m.comunidadeIds[0]) || m.pastaId || null; }
   function desenharLista() {
     const receitas = modelos.filter(m => !m.chave);
     const minhas = receitas.filter(m => !m.pastaId);
@@ -427,14 +452,14 @@
     // filtros: Todas / Minhas / cada pasta, e a busca pelo nome
     if (filtro !== 'todas' && filtro !== 'minhas' && !pastas.some(p => p.id === filtro)) filtro = 'todas';
     const opcoes = [['todas', 'Todas', receitas.length], ['minhas', 'Minhas', minhas.length]]
-      .concat(pastas.map(p => [p.id, p.nome, receitas.filter(m => m.pastaId === p.id).length]));
+      .concat(pastas.map(p => [p.id, p.nome, receitas.filter(m => naComunidade(m, p.id)).length]));
     $('mmFiltros').innerHTML = opcoes.length > 2 || minhas.length !== receitas.length
       ? opcoes.map(([v, t, n]) => `<button type="button" data-filtro="${escapeHtml(v)}" aria-pressed="${v === filtro}">${escapeHtml(t)} · ${n}</button>`).join('')
       : '';
     const q = normaliza($('mmBusca').value);
     const casa = m => !q || normaliza(m.nome).includes(q);
     const grupos = [{ id: 'minhas', titulo: 'Minhas receitas', dica: 'só você vê', itens: minhas, vazio: 'Você ainda não criou nenhuma receita sua. Toque em "+ Nova receita".' }]
-      .concat(pastas.map(p => ({ id: p.id, titulo: p.nome, dica: PAPEL_TXT[p.papel] || '', itens: receitas.filter(m => m.pastaId === p.id), vazio: 'Nenhuma receita nesta comunidade ainda.' })))
+      .concat(pastas.map(p => ({ id: p.id, titulo: p.nome, dica: PAPEL_TXT[p.papel] || '', itens: receitas.filter(m => filtro === p.id ? naComunidade(m, p.id) : primeiraComunidade(m) === p.id), vazio: 'Nenhuma receita nesta comunidade ainda.' })))
       .filter(g => filtro === 'todas' || g.id === filtro);
     const html = grupos.map(g => {
       const itens = g.itens.filter(casa);
@@ -468,7 +493,7 @@
     $('mmNovaCom').hidden = !podeCriar || !$('mmNovaComCaixa').hidden;
     const temMinhas = modelos.some(m => !m.pastaId);
     $('mmPastasLista').innerHTML = pastas.length ? pastas.map(p => {
-      const n = modelos.filter(m => m.pastaId === p.id).length;
+      const n = modelos.filter(m => naComunidade(m, p.id)).length;
       const info = [n === 1 ? '1 modelo' : n + ' modelos'];
       if (p.pessoas != null) info.unshift(p.pessoas === 1 ? '1 pessoa' : p.pessoas + ' pessoas');
       const admin = p.papel === 'admin';
@@ -514,7 +539,7 @@
       const r = await chamar('listarMembros', pastaId);
       const ms = r.membros || [];
       const p = pastas.find(x => x.id === pastaId);
-      if (p && p.pessoas !== ms.length) { p.pessoas = ms.length; const t = caixa.querySelector('.mm-com-info .tiny'); if (t) { const n = modelos.filter(m => m.pastaId === pastaId).length; t.innerHTML = '<span class="mm-papel">' + escapeHtml(PAPEL_NOME[p.papel] || '') + '</span>' + escapeHtml((ms.length === 1 ? '1 pessoa' : ms.length + ' pessoas') + ' · ' + (n === 1 ? '1 modelo' : n + ' modelos')); } }
+      if (p && p.pessoas !== ms.length) { p.pessoas = ms.length; const t = caixa.querySelector('.mm-com-info .tiny'); if (t) { const n = modelos.filter(m => naComunidade(m, pastaId)).length; t.innerHTML = '<span class="mm-papel">' + escapeHtml(PAPEL_NOME[p.papel] || '') + '</span>' + escapeHtml((ms.length === 1 ? '1 pessoa' : ms.length + ' pessoas') + ' · ' + (n === 1 ? '1 modelo' : n + ' modelos')); } }
       alvo.innerHTML = ms.map(m => `
         <div class="mm-pessoa" data-email="${escapeHtml(m.email)}">
           <span class="mm-avatar peq" style="${corDe(m.email)}" aria-hidden="true">${escapeHtml(m.email.slice(0, 1).toUpperCase())}</span>
@@ -597,13 +622,15 @@
     const pastaDoModelo = m && m.pastaId ? pastas.find(p => p.id === m.pastaId) : null;
     $('mmDestino').innerHTML = '<option value="">Minha conta (só eu vejo)</option>' +
       editaveis.concat(pastaDoModelo && !editaveis.includes(pastaDoModelo) ? [pastaDoModelo] : [])
-        .map(p => '<option value="' + escapeHtml(p.id) + '">Comunidade ' + escapeHtml(p.nome) + ' (todos dela veem)</option>').join('');
+        .map(p => '<option value="' + escapeHtml(p.id) + '">Comunidade ' + escapeHtml(p.nome) + ' (todos dela veem)</option>').join('') +
+      (m && m.pastaId && !pastaDoModelo ? '<option value="' + escapeHtml(m.pastaId) + '">Outra comunidade (de origem)</option>' : '');
     $('mmDestino').value = destino;
-    $('mmCampoDestino').style.display = (editaveis.length || pastaDoModelo) ? '' : 'none';
+    $('mmCampoDestino').style.display = (editaveis.length || (m && m.pastaId)) ? '' : 'none';
     const soVer = !!(m && !m.podeEditar);
     $('mmDestino').disabled = soVer;
     $('mmDestinoDica').textContent = soVer ? 'Só editores da comunidade mudam este modelo. Você pode ver o PDF de exemplo.' : '';
     $('mmSalvar').style.display = soVer ? 'none' : '';
+    desenharTambem(m ? (m.tambemEm || []) : []);
     $('mmNome').value = m ? m.nome : (doc ? doc.nome : '');
     $('mmTexto').value = m ? m.texto : '';
     $('mmCpf').checked = !!(m && m.exigeCPF);
@@ -625,6 +652,47 @@
     setTimeout(() => $('mmNome').focus(), 50);
   }
 
+  // "Também aparece em": outras comunidades (além da de origem) em que o modelo entra.
+  // Editor na origem marca e desmarca as comunidades em que também é editor; quem só é
+  // editor numa comunidade em que o modelo já está pode tirá-lo de lá.
+  function desenharTambem(marcadas) {
+    const caixa = $('mmTambem');
+    const m = editando ? modelos.find(x => x.id === editando) : null;
+    const editaOrigem = !m || m.podeEditar;
+    const origem = editaOrigem ? $('mmDestino').value : (m.pastaId || '');
+    const sel = new Set(marcadas);
+    const ops = !compartilha || !origem ? [] : pastas.filter(p => p.id !== origem && (podeEditarPasta(p) || sel.has(p.id)))
+      .map(p => ({ p, on: sel.has(p.id), pode: podeEditarPasta(p) && (editaOrigem || sel.has(p.id)) }))
+      .filter(o => o.pode || o.on);
+    caixa.hidden = !ops.length;
+    $('mmTambemOpcoes').innerHTML = ops.map(o => `<label><input type="checkbox" value="${escapeHtml(o.p.id)}"${o.on ? ' checked' : ''}${o.pode ? '' : ' disabled'}>${escapeHtml(o.p.nome)}</label>`).join('');
+    $('mmTambemSalvar').hidden = editaOrigem || !ops.some(o => o.pode);
+  }
+  function tambemMarcadas() {
+    if ($('mmTambem').hidden) return undefined;
+    return [...document.querySelectorAll('#mmTambemOpcoes input:checked')].map(i => i.value);
+  }
+  function mostrarAvisos(avisos) {
+    if (!avisos || !avisos.length) return;
+    $('mmAvisos').innerHTML = avisos.map(a => '<div>' + escapeHtml(a) + '</div>').join('');
+    toast(avisos[0]);
+  }
+  async function salvarSoComunidades() {
+    const marcadas = tambemMarcadas() || [];
+    return comBotao($('mmTambemSalvar'), 'Salvando…', async () => {
+      try {
+        $('mmErro').textContent = '';
+        const r = await chamar('comunidadesDoModelo', { id: editando, tambemEm: marcadas });
+        toast('Comunidades salvas');
+        await carregar();
+        mostrarAvisos(r && r.avisos);
+        mostrarLista();
+        if (window.carregarReceitas) window.carregarReceitas();
+        if (window.carregarDocs) window.carregarDocs();
+      } catch (e) { $('mmErro').textContent = msgErro(e); }
+    });
+  }
+
   function rascunho() {
     const tam = document.querySelector('input[name="mmTam"]:checked');
     return {
@@ -638,7 +706,8 @@
       vias: $('mmVias').checked ? 2 : 1,
       viasLayout: (document.querySelector('input[name="mmLayout"]:checked') || {}).value || 'lado',
       imagem: imagemAtual,
-      pastaId: $('mmDestino').value || null
+      pastaId: $('mmDestino').value || null,
+      tambemEm: tambemMarcadas()
     };
   }
 
@@ -655,9 +724,10 @@
     return comBotao($('mmSalvar'), 'Salvando…', async () => {
       try {
         $('mmErro').textContent = '';
-        await chamar('salvarModelo', r);
+        const res = await chamar('salvarModelo', r);
         toast('Modelo salvo');
         await carregar();
+        mostrarAvisos(res && res.avisos);
         mostrarLista();
         if (window.carregarReceitas) window.carregarReceitas();
         if (window.carregarDocs) window.carregarDocs();

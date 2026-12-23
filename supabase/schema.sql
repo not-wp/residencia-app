@@ -672,5 +672,69 @@ revoke execute on function public.receitas_minhas_comunidades() from public, ano
 grant execute on function public.receitas_minhas_comunidades() to authenticated;
 
 
+-- Um modelo em mais de uma comunidade (ex.: atestado e encaminhamento da Cirurgia Geral
+-- também na Ortopedia). É o MESMO modelo: mudou numa, mudou em todas.
+-- O modelo tem uma comunidade "de origem" (receitas_modelos.pasta_id): só editor/admin
+-- de lá muda ou apaga o texto. Editor/admin de outra comunidade pode tirar o modelo da
+-- comunidade dele. Pode rodar de novo sem quebrar.
+
+create table if not exists public.receitas_modelo_comunidades (
+  modelo_id  uuid not null references public.receitas_modelos(id) on delete cascade,
+  pasta_id   uuid not null references public.receitas_pastas(id) on delete cascade,
+  criado_em  timestamptz not null default now(),
+  primary key (modelo_id, pasta_id)
+);
+create index if not exists receitas_modelo_comunidades_pasta on public.receitas_modelo_comunidades (pasta_id);
+
+-- comunidade de origem do modelo (função para as regras não se chamarem em círculo)
+create or replace function public.receitas_modelo_origem(p_modelo uuid)
+returns uuid
+language sql
+stable
+security definer
+set search_path = public
+as $$ select pasta_id from public.receitas_modelos where id = p_modelo; $$;
+revoke execute on function public.receitas_modelo_origem(uuid) from public, anon;
+grant execute on function public.receitas_modelo_origem(uuid) to authenticated;
+
+-- a pessoa vê o modelo por estar numa das outras comunidades dele?
+create or replace function public.receitas_ve_compartilhado(p_modelo uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (select 1 from public.receitas_modelo_comunidades c
+                  where c.modelo_id = p_modelo and public.receitas_papel(c.pasta_id) is not null);
+$$;
+revoke execute on function public.receitas_ve_compartilhado(uuid) from public, anon;
+grant execute on function public.receitas_ve_compartilhado(uuid) to authenticated;
+
+alter table public.receitas_modelo_comunidades enable row level security;
+drop policy if exists receitas_mc_ver on public.receitas_modelo_comunidades;
+create policy receitas_mc_ver on public.receitas_modelo_comunidades for select to authenticated
+  using (public.receitas_papel(pasta_id) is not null
+      or public.receitas_papel(public.receitas_modelo_origem(modelo_id)) in ('editor', 'admin'));
+drop policy if exists receitas_mc_criar on public.receitas_modelo_comunidades;
+create policy receitas_mc_criar on public.receitas_modelo_comunidades for insert to authenticated
+  with check (public.receitas_papel(pasta_id) in ('editor', 'admin')
+          and public.receitas_papel(public.receitas_modelo_origem(modelo_id)) in ('editor', 'admin')
+          and pasta_id is distinct from public.receitas_modelo_origem(modelo_id));
+drop policy if exists receitas_mc_tirar on public.receitas_modelo_comunidades;
+create policy receitas_mc_tirar on public.receitas_modelo_comunidades for delete to authenticated
+  using (public.receitas_papel(pasta_id) in ('editor', 'admin')
+      or public.receitas_papel(public.receitas_modelo_origem(modelo_id)) in ('editor', 'admin'));
+grant select, insert, delete on public.receitas_modelo_comunidades to authenticated;
+
+-- quem está numa das outras comunidades também vê (e usa) o modelo
+drop policy if exists receitas_modelos_ver on public.receitas_modelos;
+create policy receitas_modelos_ver on public.receitas_modelos for select to authenticated
+  using (public.tem_acesso_receitas() and (
+    (pasta_id is null and user_id = auth.uid())
+    or public.receitas_papel(pasta_id) is not null
+    or public.receitas_ve_compartilhado(id)));
+
+
 -- avisa a API do Supabase que há tabelas novas
 notify pgrst, 'reload schema';

@@ -392,6 +392,8 @@
     .req-badge.meu{background:var(--grad); border-color:transparent; color:#fff}
     .titulo-receitas{justify-content:space-between}
     .btn-mini{padding:6px 12px; font-size:13px; border-radius:999px; font-weight:700}
+    .doc-escolha{display:flex;align-items:center;gap:8px;margin:-4px 0 10px;font-size:13px;font-weight:700;color:var(--muted)}
+    .doc-escolha select{width:auto;padding:6px 10px;font-size:13px}
     .req-badge.pasta{background:rgba(16,185,129,.12); border-color:rgba(16,185,129,.45); color:#047857}
     body.dark .req-badge.pasta{color:#34D399}
     .list-grupo{padding:9px 14px 7px; font-size:12px; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:var(--muted, #6b7280); background:rgba(79,70,229,.05); border-bottom:1px solid var(--stroke)}
@@ -800,6 +802,32 @@
 
     // Documentos opcionais (atestado, sutura etc.): também podem exigir CPF/endereço (coluna D)
     const DOC_NOMES = {};   // chave -> nome exibido (ex.: sutura -> "Cuidados pós sutura")
+    // Com o mesmo documento em mais de uma comunidade (ou o seu e o de uma comunidade),
+    // a pessoa escolhe qual usar; a escolha fica guardada neste navegador.
+    const CHAVE_DOC_ESC = 'sina-receitas-doc-escolha';
+    function docEscolhas(){ try { return JSON.parse(localStorage.getItem(CHAVE_DOC_ESC) || '{}') || {}; } catch(e){ return {}; } }
+    function guardarDocEscolha(chave, id){ const e = docEscolhas(); if (id) e[chave] = id; else delete e[chave]; try { localStorage.setItem(CHAVE_DOC_ESC, JSON.stringify(e)); } catch(_){} }
+    window.docEscolhas = docEscolhas;
+    function desenharEscolhaDoc(alvo, d){
+      const h = alvo.closest('h3') || alvo.parentElement;
+      let caixa = h.parentElement.querySelector('.doc-escolha[data-chave="' + d.chave + '"]');
+      const ops = Array.isArray(d.opcoes) ? d.opcoes : [];
+      if (ops.length < 2) { if (caixa) caixa.remove(); return; }
+      if (!caixa) {
+        caixa = document.createElement('label');
+        caixa.className = 'doc-escolha'; caixa.setAttribute('data-chave', d.chave);
+        caixa.innerHTML = '<span>Modelo de</span><select class="input" aria-label="Qual modelo de ' + escapeHtml(d.nome) + ' usar"></select>';
+        h.insertAdjacentElement('afterend', caixa);
+        caixa.querySelector('select').addEventListener('change', function(){
+          guardarDocEscolha(d.chave, this.value);
+          carregarExigenciasDocs();
+          if (d.chave === 'ubs') carregarContextoUBS();
+        });
+      }
+      const sel = caixa.querySelector('select');
+      sel.innerHTML = ops.map(o => '<option value="' + escapeHtml(o.id) + '">' + escapeHtml(o.rotulo) + '</option>').join('');
+      sel.value = d.escolhido || ops[0].id;
+    }
     function carregarExigenciasDocs(){
     google.script.run
       .withSuccessHandler(function(docs){
@@ -810,6 +838,7 @@
           if (d.exigeEnd) REQ_END.add(d.nome);
           const alvo = document.querySelector('.doc-req[data-doc="' + d.chave + '"]');
           if (alvo) alvo.innerHTML = seloReq(d.nome);
+          if (alvo) desenharEscolhaDoc(alvo, d);
           if (alvo) {
             // do título até a linha separadora: some quando não há modelo desse documento
             let el = alvo.parentElement;
@@ -828,7 +857,7 @@
       .withFailureHandler(function(){
         toast('Não foi possível carregar as exigências de CPF/endereço dos documentos.');
       })
-      .listarExigenciasDocumentos();
+      .listarExigenciasDocumentos(docEscolhas());
     }
     carregarExigenciasDocs();
 
@@ -1354,7 +1383,7 @@
       .withFailureHandler(() => {
         ubsPreviewConteudo.textContent = '(prévia indisponível no momento)';
       })
-      .getContextoUBS();
+      .getContextoUBS(docEscolhas().ubs || null);
     }
     carregarContextoUBS();
     window.carregarDocs = function(){ carregarExigenciasDocs(); carregarContextoUBS(); };
@@ -1647,7 +1676,8 @@
         psEspecialidade:fd.get('psEspecialidade')||'',
         psData:fd.get('psData')||'',
         psHora:fd.get('psHora')||'',
-        motivoUBS:fd.get('motivoUBS')||''
+        motivoUBS:fd.get('motivoUBS')||'',
+        docEscolhas:docEscolhas()
       };
       google.script.run
         .withSuccessHandler(function(res){

@@ -122,12 +122,27 @@ async function minhasPastas(sb) {
 }
 const podeEditarPasta = p => !!p && (p.papel === 'editor' || p.papel === 'admin');
 
-// Todos os modelos visíveis (os seus e os das pastas). `rotulo` é o nome na lista:
-// os seus primeiro; um da pasta com nome repetido ganha " · Pasta" no fim.
+// Em que outras comunidades cada modelo aparece (além da de origem, pasta_id).
+// Sem a tabela no banco (SQL ainda não rodado), nenhum compartilhamento.
+async function ligacoes(sb) {
+  const { data, error } = await sb.from('receitas_modelo_comunidades').select('modelo_id, pasta_id');
+  if (error) { if (!/receitas_modelo_comunidades/.test(error.message)) console.error('receitas ligacoes', error.message); return null; }
+  const mapa = new Map();
+  (data || []).forEach(l => { if (!mapa.has(l.modelo_id)) mapa.set(l.modelo_id, []); mapa.get(l.modelo_id).push(l.pasta_id); });
+  return mapa;
+}
+
+// Todos os modelos visíveis (os seus e os das comunidades), cada um UMA vez, mesmo
+// que esteja em várias comunidades. `rotulo` é o nome na lista: os seus primeiro;
+// um de comunidade com nome repetido ganha " · Comunidade" no fim.
+// `pastaId` = comunidade de origem (quem é editor lá muda o texto);
+// `comunidadeIds` = as comunidades da pessoa em que o modelo aparece;
+// `tambemEm` = as outras comunidades (além da origem) em que ele está.
 async function meusModelos(sb, pastasJa) {
-  const [res, pastas] = await Promise.all([
+  const [res, pastas, ligas] = await Promise.all([
     sb.from('receitas_modelos').select('id, nome, texto, exige_cpf, exige_end, tamanho, vias, vias_layout, chave, pasta_id').order('nome'),
-    pastasJa ? Promise.resolve(pastasJa) : minhasPastas(sb)
+    pastasJa ? Promise.resolve(pastasJa) : minhasPastas(sb),
+    ligacoes(sb)
   ]);
   let { data, error } = res;
   if (error && /pasta_id/.test(error.message)) {
@@ -136,14 +151,20 @@ async function meusModelos(sb, pastasJa) {
   }
   if (error) throw new Error(error.message);
   const porId = new Map(pastas.map(p => [p.id, p]));
+  const ordem = new Map(pastas.map((p, i) => [p.id, i]));
   const ms = (data || []).map(m => {
-    const pasta = m.pasta_id ? porId.get(m.pasta_id) : null;
+    const origem = m.pasta_id ? porId.get(m.pasta_id) : null;
+    const tambemEm = ((ligas && ligas.get(m.id)) || []).filter(id => id !== m.pasta_id);
+    const ids = (origem ? [origem.id] : []).concat(tambemEm.filter(id => porId.has(id)).sort((a, b) => ordem.get(a) - ordem.get(b)));
+    const primeira = ids.length ? porId.get(ids[0]) : null;
     return {
       id: m.id, nome: m.nome, texto: m.texto, exigeCPF: m.exige_cpf, exigeEnd: m.exige_end,
       tamanho: m.tamanho, vias: m.vias || 1, viasLayout: m.vias_layout || 'lado', chave: m.chave || null,
-      pastaId: m.pasta_id || null, pasta: pasta ? pasta.nome : null, podeEditar: m.pasta_id ? podeEditarPasta(pasta) : true
+      pastaId: m.pasta_id || null, pasta: primeira ? primeira.nome : null,
+      comunidadeIds: ids, comunidades: ids.map(id => porId.get(id).nome), tambemEm,
+      podeEditar: m.pasta_id ? podeEditarPasta(origem) : true
     };
-  }).filter(m => !m.pastaId || m.pasta); // pasta que não enxergo mais: fora
+  }).filter(m => !m.pastaId || m.comunidadeIds.length); // comunidade que não enxergo mais: fora
   ms.sort((a, b) => (!!a.pastaId - !!b.pastaId) || String(a.pasta || '').localeCompare(String(b.pasta || ''), 'pt-BR') || a.nome.localeCompare(b.nome, 'pt-BR'));
   const usados = new Set();
   ms.forEach(m => {
@@ -154,6 +175,7 @@ async function meusModelos(sb, pastasJa) {
     usados.add(rot);
   });
   ms.pastas = pastas;
+  ms.compartilha = !!ligas;
   return ms;
 }
 const soReceitas = ms => ms.filter(m => !m.chave);
@@ -177,10 +199,20 @@ function imagemValida(v) {
   if (t.length > 2000000) throw erroDeValidacao('Imagem grande demais (máximo ~1,5 MB).');
   return t;
 }
-// documento de cada chave: o seu vale mais que o da pasta (a lista já vem com os seus primeiro)
-const docsProprios = ms => {
+// Documento de cada chave. Com mais de um (o seu e o de comunidades, ou de duas
+// comunidades), vale o que a pessoa escolheu na tela (`escolhas` = {chave: id});
+// sem escolha, o seu vale mais que o de comunidade (a lista já vem com os seus primeiro).
+const docsProprios = (ms, escolhas) => {
   const mapa = new Map();
+  const esc = escolhas && typeof escolhas === 'object' ? escolhas : {};
   ms.forEach(m => { if (m.chave && !mapa.has(m.chave)) mapa.set(m.chave, m); });
+  ms.forEach(m => { if (m.chave && esc[m.chave] && String(esc[m.chave]) === m.id) mapa.set(m.chave, m); });
+  return mapa;
+};
+// as opções de cada documento, para a pessoa escolher quando há mais de uma
+const opcoesDeDoc = ms => {
+  const mapa = new Map();
+  ms.forEach(m => { if (m.chave) { if (!mapa.has(m.chave)) mapa.set(m.chave, []); mapa.get(m.chave).push({ id: m.id, rotulo: m.pasta || 'Meu modelo' }); } });
   return mapa;
 };
 const pessoais = ms => ms.filter(m => !m.pastaId);
@@ -225,6 +257,11 @@ async function salvarModelo(sb, usuario, m) {
   // mexer em modelo de pasta só quem é editor (o banco também confere)
   linha.pasta_id = pastaId;
   if (!pastaId) linha.user_id = usuario.id; // voltando para a conta: fica de quem moveu
+  if (m.id && !pastaId) {
+    // voltando para a conta: sai das outras comunidades antes (o banco só deixa enquanto há origem)
+    const { error: eL } = await sb.from('receitas_modelo_comunidades').delete().eq('modelo_id', String(m.id));
+    if (eL && !/receitas_modelo_comunidades/.test(eL.message)) throw new Error(eL.message);
+  }
   const q = m.id
     ? sb.from('receitas_modelos').update(linha).eq('id', m.id)
     : sb.from('receitas_modelos').insert(Object.assign({ user_id: usuario.id }, linha));
@@ -238,7 +275,55 @@ async function salvarModelo(sb, usuario, m) {
     throw new Error(error.message);
   }
   if (!data) throw erroDeValidacao('Modelo não encontrado ou sem permissão para mudar.');
-  return { id: data.id };
+  const avisos = Array.isArray(m.tambemEm) ? await acertarComunidades(sb, data.id, pastaId, m.tambemEm) : [];
+  return { id: data.id, avisos };
+}
+
+// Deixa o modelo nas comunidades pedidas (além da de origem). Só mexe nas comunidades
+// em que a pessoa é editora; as outras ficam como estão. Não põe numa comunidade que já
+// tem modelo com o mesmo nome (ou o mesmo documento): avisa e segue.
+async function acertarComunidades(sb, modeloId, origemId, pedidas) {
+  const todos = await meusModelos(sb);
+  const minhas = todos.pastas || [];
+  if (!todos.compartilha) return pedidas.length ? ['Para pôr um modelo em mais de uma comunidade, rode antes o SQL novo no Supabase.'] : [];
+  const editaveis = new Set(minhas.filter(podeEditarPasta).map(p => p.id));
+  const eu = todos.find(x => x.id === modeloId);
+  const atuais = new Set(eu ? eu.tambemEm : []);
+  const querer = new Set((origemId ? pedidas : []).map(String).filter(id => id !== origemId && editaveis.has(id)));
+  const nomeDe = id => (minhas.find(p => p.id === id) || {}).nome || 'comunidade';
+  const avisos = [];
+  const tirar = [...atuais].filter(id => editaveis.has(id) && !querer.has(id) || id === origemId);
+  const por = [];
+  for (const id of querer) {
+    if (atuais.has(id)) continue;
+    const choca = todos.find(x => x.id !== modeloId && x.comunidadeIds.includes(id) &&
+      (eu && eu.chave ? x.chave === eu.chave : (!x.chave && eu && x.nome === eu.nome)));
+    if (choca) { avisos.push(nomeDe(id) + ' já tem ' + (eu.chave ? 'esse documento' : 'um modelo com esse nome') + ', ficou de fora.'); continue; }
+    por.push({ modelo_id: modeloId, pasta_id: id });
+  }
+  if (tirar.length) {
+    const { error } = await sb.from('receitas_modelo_comunidades').delete().eq('modelo_id', modeloId).in('pasta_id', tirar);
+    if (error) throw new Error(error.message);
+  }
+  if (por.length) {
+    const { error } = await sb.from('receitas_modelo_comunidades').insert(por);
+    if (error) {
+      if (/row-level security/i.test(error.message)) throw erroDeValidacao('Só quem é editor na comunidade de origem do modelo e na comunidade de destino pode compartilhar.');
+      if (!/duplicate|unique/i.test(error.message)) throw new Error(error.message);
+    }
+  }
+  return avisos;
+}
+
+// Só ajustar em quais comunidades o modelo aparece (para quem não muda o texto, mas é
+// editor numa das comunidades em que ele está e quer tirá-lo de lá).
+async function comunidadesDoModelo(sb, o) {
+  o = o || {};
+  const todos = await meusModelos(sb);
+  const m = todos.find(x => x.id === String(o.id || ''));
+  if (!m || !m.pastaId) throw erroDeValidacao('Modelo não encontrado.');
+  const avisos = await acertarComunidades(sb, m.id, m.pastaId, Array.isArray(o.tambemEm) ? o.tambemEm : []);
+  return { ok: true, avisos };
 }
 
 async function apagarModelo(sb, usuario, id) {
@@ -436,7 +521,7 @@ async function emitir(sb, p) {
   const selecionadas = Array.isArray(p.receitas) ? p.receitas.map(String) : [];
   const [todos, cab] = await Promise.all([meusModelos(sb), cabecalhoOuPadrao(sb)]);
   const porNome = new Map(soReceitas(todos).map(m => [m.rotulo, m]));
-  const docs = docsProprios(todos);
+  const docs = docsProprios(todos, p.docEscolhas);
   const proprias = selecionadas.filter(n => porNome.has(n));
   const faltam = selecionadas.filter(n => !porNome.has(n));
   const ativos = docsAtivos(p);
@@ -512,14 +597,18 @@ async function executar(fn, args, c) {
     return soReceitas(todos).map(m => ({ nome: m.rotulo, exigeCPF: m.exigeCPF, exigeEnd: m.exigeEnd, proprio: true, grupo: m.pasta || undefined }));
   }
   if (fn === 'listarExigenciasDocumentos') {
-    const docs = docsProprios(await meusModelos(sb).catch(() => []));
+    const todos = await meusModelos(sb).catch(() => []);
+    const docs = docsProprios(todos, args[0]);
+    const opcoes = opcoesDeDoc(todos);
     return DOCS.map(d => {
       const meu = docs.get(d.chave);
-      return { chave: d.chave, nome: d.nome, exigeCPF: !!(meu && meu.exigeCPF), exigeEnd: !!(meu && meu.exigeEnd), temModelo: !!meu };
+      const ops = opcoes.get(d.chave) || [];
+      return { chave: d.chave, nome: d.nome, exigeCPF: !!(meu && meu.exigeCPF), exigeEnd: !!(meu && meu.exigeEnd), temModelo: !!meu,
+        escolhido: meu ? meu.id : null, opcoes: ops.length > 1 ? ops : [] };
     });
   }
   if (fn === 'getContextoUBS') {
-    const meu = docsProprios(await meusModelos(sb).catch(() => [])).get('ubs');
+    const meu = docsProprios(await meusModelos(sb).catch(() => []), args[0] ? { ubs: args[0] } : null).get('ubs');
     if (meu) return contextoUBSDoTexto(meu.texto);
     return { ok: false, erro: 'Você ainda não tem modelo de Carta à UBS.' };
   }
@@ -528,9 +617,11 @@ async function executar(fn, args, c) {
     const [modelos, cabecalho, admin] = await Promise.all([meusModelos(sb).then(ms => comImagens(sb, ms)), meuCabecalho(sb), sb.rpc('eh_admin')]);
     return { modelos, cabecalho, documentos: DOCS, pastas: modelos.pastas || [], adminSina: !!(admin && admin.data === true),
       podeCriar: !!(admin && admin.data === true) || !!(modelos.pastas && modelos.pastas.abertas),
+      compartilha: !!modelos.compartilha,
       eu: String(usuario.email || '').toLowerCase() };
   }
   if (fn === 'salvarModelo') return salvarModelo(sb, usuario, args[0]);
+  if (fn === 'comunidadesDoModelo') return comunidadesDoModelo(sb, args[0]);
   if (fn === 'apagarModelo') return apagarModelo(sb, usuario, args[0]);
   if (fn === 'moverParaPasta') return moverParaPasta(sb, usuario, args[0]);
   if (fn === 'listarMembros') return listarMembros(sb, args[0]);
